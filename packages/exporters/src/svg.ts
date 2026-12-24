@@ -1,4 +1,4 @@
-import type { CutPart, Vec2 } from '@acik-dolap/engine';
+import type { CutPart, Part, Vec2 } from '@acik-dolap/engine';
 import { toSheet } from '@acik-dolap/nesting';
 import { shapeOf, type Production, type StockPlan } from '@acik-dolap/planner';
 import { num as n } from './text.ts';
@@ -18,6 +18,11 @@ export function opsSvg(c: CutPart, f: (p: Vec2) => Vec2): string {
 export function partSvg(c: CutPart, title: string): string {
   const m = 20, id = `k${Math.round(c.w)}${Math.round(c.h)}`, f = ([x, y]: Vec2): Vec2 => [x, c.h - y];
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-m} ${-m} ${n(c.w + 2 * m, 2)} ${n(c.h + 2 * m, 2)}" width="${n(c.w + 2 * m, 2)}mm" height="${n(c.h + 2 * m, 2)}mm"><title>${esc(title)}</title><clipPath id="${id}"><rect width="${n(c.w, 2)}" height="${n(c.h, 2)}"/></clipPath><rect width="${n(c.w, 2)}" height="${n(c.h, 2)}" fill="#f7f7f4" stroke="#14181f" stroke-width="1.5"/><g clip-path="url(#${id})">${opsSvg(c, f)}</g></svg>`;
+}
+/** Desenli kapağın dış yüzü */
+export function faceSvg(p: Part, title: string): string {
+  const m = 20, [w, h] = p.size, id = `d${Math.round(w)}${Math.round(h)}`, o = (p.face ?? []).map((q) => (q.kind === 'line' ? `<line x1="${n(q.a[0], 2)}" y1="${n(h - q.a[1], 2)}" x2="${n(q.b[0], 2)}" y2="${n(h - q.b[1], 2)}" stroke="${DEPTH_COLORS.shallow}" stroke-width="${q.tool}" stroke-linecap="round"/>` : `<rect x="${n(q.at[0], 2)}" y="${n(h - q.at[1] - q.size[1], 2)}" width="${n(q.size[0], 2)}" height="${n(q.size[1], 2)}" rx="${q.r}" fill="${DEPTH_COLORS.shallow}"/>`)).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-m} ${-m} ${n(w + 2 * m, 2)} ${n(h + 2 * m, 2)}" width="${n(w + 2 * m, 2)}mm" height="${n(h + 2 * m, 2)}mm"><title>${esc(title)}</title><clipPath id="${id}"><rect width="${n(w, 2)}" height="${n(h, 2)}"/></clipPath><rect width="${n(w, 2)}" height="${n(h, 2)}" fill="#f7f7f4" stroke="#14181f" stroke-width="1.5"/><g clip-path="url(#${id})">${o}</g></svg>`;
 }
 export function sheetSvg(r: Production, s: StockPlan, i: number, size = ''): string {
   const { w, h } = s.result.sizes[i]!, o: string[] = s.result.left[i]!.map((q) => `<g><rect x="${n(q.x, 1)}" y="${n(h - q.y - q.h, 1)}" width="${n(q.w, 1)}" height="${n(q.h, 1)}" fill="none" stroke="#5a6270" stroke-width="3" stroke-dasharray="22 16"/><text x="${n(q.x + q.w / 2, 1)}" y="${n(h - q.y - q.h / 2 + 20, 1)}" font-size="${n(Math.min(64, q.w / 9, q.h / 3), 1)}" text-anchor="middle" font-family="sans-serif" fill="#5a6270">artan ${Math.floor(q.w)} × ${Math.floor(q.h)}</text></g>`);

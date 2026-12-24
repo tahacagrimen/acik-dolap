@@ -11,6 +11,10 @@ export interface HoleOp { kind: 'hole'; name: string; at: Vec2; d: number; depth
 /** Boydan boya açılan dikdörtgen pencere (tesisat, havalandırma). `at` sol alt köşe. */
 export interface CutoutOp { kind: 'cutout'; name: string; at: Vec2; size: Vec2; r: number }
 export type Op = LineOp | HoleOp | CutoutOp;
+/** Kapağın dış yüzünde sığ dikdörtgen cep (çerçeveli kapak). Köşeleri takımın yarıçapında kalır. */
+export interface PocketOp { kind: 'pocket'; name: string; at: Vec2; size: Vec2; depth: number; r: number }
+/** Kapak deseni. Kapak çevrilip dış yüzü yukarı gelince ayrı bir programla işlenir: x dış yüze bakanın solundan, derinlik dış yüzden. */
+export type FaceOp = LineOp | PocketOp;
 
 export type Stock = 'carcass' | 'front';
 export type Role = 'side' | 'horizontal' | 'back' | 'shelf' | 'door' | 'drawer-front' | 'fixed-front' | 'plinth' | 'drawer-side' | 'drawer-end' | 'drawer-bottom' | 'cover' | 'filler' | 'light';
@@ -32,6 +36,8 @@ export interface Part {
   grain: 'x' | 'y';
   stock: Stock;
   qty: number;
+  /** Dış yüzdeki desen; yalnız boyanacak kapaklarda */
+  face?: FaceOp[];
 }
 /** cover: açıkta kalan yanı ya da arkayı kapatan, kapak renginde panel */
 export type Group = 'carcass' | 'shelf' | 'front' | 'drawer' | 'plinth' | 'cover';
@@ -65,6 +71,11 @@ export type ModuleType =
 /** Gövdesi olmayan yerler: cihaz boşluğu ya da dolgu parçası */
 export type Space = 'dishwasher' | 'washer' | 'range' | 'fridge' | 'hood' | 'filler';
 export type Mount = 'base' | 'wall' | 'tall';
+/** flat: düz, shaker: çerçeveli, line: ince çizgi çerçeve, lambri: dikey oluklu, glass: camlı */
+export type DoorModel = 'flat' | 'shaker' | 'line' | 'lambri' | 'glass';
+export type PassKind = 'water' | 'drain' | 'power' | 'gas';
+/** Dolabın arkasındaki tesisat noktası: x dolabın solundan, z altından ölçülen merkez; w ve h açıklığın ölçüsü */
+export interface Pass { kind: PassKind; x: number; z: number; w: number; h: number }
 export interface CabinetSpec {
   type: ModuleType;
   mount: Mount;
@@ -88,6 +99,16 @@ export interface CabinetSpec {
   space?: Space;
   /** Bulaşık makinesinin önüne kapak renginde panel */
   panel?: boolean;
+  /** Kapak modeli; yoksa düz */
+  door?: DoorModel;
+  /** Kapak rengindeki parçalar ham MDF'den kesilip boyanır: bant çekilmez */
+  paint?: boolean;
+  /** Arkalıkta yeri açılacak tesisat. Planlayıcı odadan hesaplar. */
+  pass?: Pass[];
+  /** Arkada kolon ya da boru var: gövdenin arkası duvardan bu kadar önde durur, ön yüz yerinde kalır */
+  setback?: number;
+  /** Kolonun önüne asılan üst dolapta kolonun dolaba göre aralığı: duvar vidaları buraya gelir */
+  hang?: [number, number];
 }
 /** Menteşe tasının vida düzeni: iki vida arası × tas merkezinden uzaklık. none: vida deliği açılmaz */
 export type HingeCup = '45x9.5' | '48x6' | '52x5.5' | 'none';
@@ -110,6 +131,8 @@ export interface Material {
   leg: number;
   fit: Fittings;
 }
+/** Camlı kapağın camı: kapağın yerelinde sol alt köşesi ve ölçüsü */
+export interface Pane { id: string; door: string; at: Vec2; size: Vec2 }
 /** bar: 128 mm delik aralıklı çubuk kulp, knob: düğme, push: kulpsuz bas-aç */
 export type Handle = 'bar' | 'knob' | 'push';
 export interface Cabinet {
@@ -118,4 +141,9 @@ export interface Cabinet {
   hardware: HardwareItem[]; notices: Notice[];
   /** Çekmece kutuları: gövdeyle aynı birleşim, yatırılmış küçük dolap */
   subs: { id: string; name: string }[];
+  panes: Pane[];
+  /** Arkalıkta açılan yerler, arkalığın yerelinde */
+  windows: BackWindow[];
 }
+/** kinds: içinden geçen tesisat; boşsa modülün kendi penceresi */
+export interface BackWindow { x: number; z: number; w: number; h: number; kinds: PassKind[] }

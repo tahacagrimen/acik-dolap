@@ -32,6 +32,7 @@ Açık Dolap tek bir statik sitedir. Tasarım, hesap ve dosya üretimi kullanıc
 | Sistem | Eksenler |
 | --- | --- |
 | Parça | x, y levha düzlemi; z = 0 dış yüz, z = kalınlık işlenen iç yüz |
+| Kapağın dış yüzü (`Part.face`) | x, dış yüze bakanın solundan; y yukarı. Kapak çevrildikten sonraki yön |
 | Dolap | x soldan sağa, y önden arkaya, z yukarı |
 | Oda | Köşe listesi `pts`, üstten bakınca saat yönünde. Duvar `i`, `pts[i]` ile sonraki köşe arasıdır; arayüzde A, B, C… |
 | Duvar | x, duvara bakan kişinin solundan; y, duvardan odaya doğru ölçülür |
@@ -46,6 +47,30 @@ Ada dolabı duvara bağlı değildir: `wall` alanında 1000 + açı, `off` alan�
 Kapak rengi üç basamaklıdır: dolabın kendi rengi (`item.front`), üst dolapların rengi (`style.frontUp`), genel renk (`style.front`). Hangisinin geçerli olduğunu yalnız `frontOf` söyler. Her renk ayrı levha ve ayrı kenar bandı olur. Rengi ve kalınlığı gövdeyle aynı olan kapak gövdeyle aynı levhadan kesilir; bandının kalınlığı farklı olduğu için şekli ve bandı ayrı sayılır.
 
 `nesting` önce elde kalan parçaları, sonra yeni levhaları doldurur. Her levhanın gerçek ölçüsü `result.sizes` içindedir; çizim ve G-code `stock.sheet` yerine bunu kullanır. Parçalar hem sırayla yerleştirilir hem de her levha, o anda en iyi oturan parça seçilerek tek tek doldurulur; alan hesabına göre levha azalabilecekse ikinci yol 12 kez, farklı önceliklerle denenir. Daha az levha, sonra daha büyük artan veren sonuç kazanır. Aynı iş her zaman aynı yerleşimi verir. `result.left` kesimden sonra kalacak, yeniden kullanılabilir dikdörtgenlerdir.
+
+## Kapak modelleri
+
+Model iki basamaklıdır: dolabın kendi modeli (`item.spec.door`), sonra genel model (`style.door`). Geçerli olanı `planner/fit.ts` içindeki `doorOf` söyler. Desen ölçüleri `engine/doors.ts` içindeki `PATTERN` ve `GLASS` sabitlerindedir.
+
+| Model | Dış yüz (`face`) | İç yüz | Levha |
+| --- | --- | --- | --- |
+| Düz | yok | menteşe, kulp | renkli levha |
+| Çerçeveli | 70 mm çerçevenin içinde 6 mm derin cep, Ø10 | aynı | ham MDF, boyanır |
+| Çizgili | Ø4, 2,5 mm derin çerçeve çizgisi | aynı | ham MDF, boyanır |
+| Lambri | yaklaşık 70 mm arayla dikey Ø4 oluk | aynı | ham MDF, boyanır |
+| Camlı | yok | pencere ve 5 mm derin cam yuvası | renkli levha |
+
+Desen iç yüz işlendikten sonra, kapak çevrilip ayrı programla açılır; levhanın programında yoktur. `thinSpots` iki yüzün arasında en az 4,5 mm kaldığını denetler. Ahşap desenli levhaya desen işlenmez, kapak düz kesilir. Aynı renkte bir kapak bile desenliyse o rengin bütün kapakları ham levhaya geçer (`paintedColors`), renk tonları tutsun diye.
+
+## Tesisat ve kolon
+
+Oda bilgisi dolaba `specOf` ile iner: proje dosyasında dolabın kendi `spec` alanı değişmez, üretilecek dolap her seferinde odadan hesaplanır. Dolap ya da tesisat kaydırılınca açıklık da kendiliğinden yer değiştirir.
+
+- `pass`: arkasındaki su, gider, priz ve gaz çıkışları. `engine/pass.ts` arkalıkta pencere açar; vida yerlerini korumak için kenara 60 mm'den fazla yaklaşmaz, yakın pencereleri birleştirir. Raf ve ray, çıkışın öne taştığı kadar kısalır. Sığmayan açıklık uyarı olur.
+- `setback`: kolon ya da boru için gövdenin duvardan uzaklığı. Yalnız gövde sığlaşır; ön yüz, baza ve tezgâh yerinde kalır. En az gövde derinliği alt ve boy dolapta 260, çekmecede 290, evye ve ocakta 500, ankastre cihazda 555 mm'dir.
+- `hang`: üst dolabın asılacağı kolon genişliği. Duvar delikleri kolona denk getirilir. Kolon 250 mm'den darsa ya da boruysa dolap asılmaz, hata verilir.
+
+Etiketteki bağlantı odayı taşımadığı için bu üç alan bağlantıya hesaplanmış haliyle yazılır.
 
 ## Etiketteki bağlantı
 
@@ -65,7 +90,7 @@ Birlikte seçilen dolapların kuralları `planner/group.ts` içindedir. `team`, 
 | `acik-dolap:p:<kimlik>` | Projenin kendisi |
 | `acik-dolap:acik` | Son açık proje |
 | `acik-dolap:gorunum` | Son açık görünüm ve bölüm |
-| `acik-dolap:cnc` | Levha ve takım ayarı (değiştirildiyse) |
+| `acik-dolap:cnc` | Levha ve takım ayarı, frezelerin ölçülen çapı (değiştirildiyse) |
 | `acik-dolap:artan` | Elde kalan levha parçaları |
 
 `vite.config.ts` içindeki küçük eklenti derleme sonunda `sw.js` yazar. Bütün dosyalar ilk açılışta saklanır; sayfa önce ağdan istendiği için yeni sürüm bir yenilemeyle gelir.
@@ -81,8 +106,23 @@ Katman adı işlemi söyler. Derinlikte virgül yerine alt çizgi kullanılır.
 | `DELIK_D3_Z11` | Ø3 delik, 11 mm derin |
 | `CEP_D35_Z13` | Ø35 cep, 13 mm derin |
 | `..._BOY` | Boydan boya |
+| `DESEN_...` | Kapağın dış yüzündeki desen; yalnız `desen` klasöründeki dosyalarda |
 
 DXF, en geniş uyum için R12 biçimindedir.
+
+## Takımın gerçek çapı
+
+Parçadaki işlemler anma çapıyla (Ø10, Ø4) tanımlıdır; DXF de böyledir. `gcode.ts` gerçek çapı (`dia10`, `dia4`) bilir ve anma çapındaki takımın açacağı yeri açar:
+
+- Yan yana iki çizgiden oluşan yuvada her çizgi dışa kayar. Takım çok inceyse aradaki sırt için ikinci iz eklenir.
+- Tek duran kanalda takım, kanalın iki kenarını yarım yaylarla dolaşır.
+- Delik, cep ve dış kontur gerçek yarıçapla hesaplanır.
+
+Kalın (salgılı) takım tek kanalı daraltamaz, orada kanal takım kadar genişler. Yuvanın eni ve parçanın ölçüsü yine tam çıkar. `readTrial`, kesilmiş deneme köşesindeki yuva genişliğinden çapı, derinliğinden Z sıfırındaki hatayı bulur.
+
+## Tezgâh arası
+
+`planner/splash.ts` kaplanacak dikdörtgenleri tezgâhtan ve duvara değen her cisimden hesaplar: üst dolabın, davlumbazın ya da pencerenin altında biter, köşede dönen tezgâhın ucunu ve solo ocağın arkasını da alır. 3D görünüm, duvar görünüşü ve satın alma aynı listeyi kullanır.
 
 ## Doğruluk nasıl korunuyor
 
@@ -99,6 +139,11 @@ DXF, en geniş uyum için R12 biçimindedir.
 | Rastgele 160 mutfakta birlikte taşınan dolaplar çakışmıyor, aralıkları bozulmuyor | `grup.test.ts` |
 | Yerleştirmede parça parçaya ya da levha kenarına taşmıyor | `packages/nesting/test` |
 | G-code benzetimi: istenen derinlik, taşıma köprüleri, komşu parçaya dokunmama | `packages/exporters/test` |
+| Bilenmiş, ince ve salgılı frezede her parça türünün kenarları 0,06 mm içinde; düzeltme kapatılınca aynı denetim kalıyor | `packages/exporters/test/gcode.test.ts` |
+| Kapağın ikinci yüz programı: cep ve oluklar istenen derinlikte, desenin dışına dokunulmuyor | `packages/exporters/test/gcode.test.ts` |
+| Rastgele kapak modeli, tesisat ve kolon payıyla kurulan dolaplar çakışmıyor; tesisat hiçbir parçaya girmiyor | `packages/geometry/test` |
+| Açıklık tesisatla birlikte yer değiştiriyor; kolonun önünde ön yüz ve tezgâh yerinde kalıyor | `packages/planner/test/uydurma.test.ts` |
+| Tezgâh arası 24 farklı yerleşimde hiçbir dolaba, kapıya ve pencereye girmiyor | `tezgaharasi.test.ts` |
 | DXF'ler bağımsız bir kütüphaneyle (ezdxf) hatasız açılıyor | CI |
 
 Bu denetimlerin hiçbiri gerçek kesimin yerini tutmaz.

@@ -64,7 +64,7 @@ export function FileInput({ input, onDone }: { input: React.RefObject<HTMLInputE
   return <input ref={input} type="file" accept="application/json,.json" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; try { useStore.getState().begin(parseProject(JSON.parse(await f.text()))); onDone(`${f.name} ayrı bir proje olarak açıldı.`); } catch (x) { onDone(x instanceof SyntaxError ? 'Bu dosya bir proje dosyası değil.' : (x as Error).message); } }} />;
 }
 
-const KEYS = [['Ctrl Z / Ctrl Y', 'Geri al, yinele'], ['← ↑ ↓ →', 'Seçili dolabı 10 mm kaydır. Shift ile 100 mm'], ['R', 'Kapağı ya da kapıyı öteki yana aç, adayı döndür'], ['Shift + tık', 'Birden çok dolap seç. Planda boş yerden Shift ile çekince alan seçilir'], ['Ctrl A', 'Bütün dolapları seç'], ['Alt', 'Sürüklerken yapışmayı kapatır'], ['Ctrl D', 'Kopyala'], ['Delete', 'Sil'], ['P / 3', 'Plan ve 3D arasında geç'], ['Esc', 'Sürüklemeyi ya da çizimi bırak, seçimi kaldır']] as const, REPO = 'https://github.com/tahacagrimen/acik-dolap';
+const KEYS = [['Ctrl Z / Ctrl Y', 'Geri al, yinele'], ['← ↑ ↓ →', 'Seçili dolabı 10 mm kaydır. Shift ile 100 mm'], ['R', 'Kapağı ya da kapıyı öteki yana aç, adayı döndür'], ['Shift + tık', 'Birden çok dolap seç. Planda boş yerden Shift ile çekince alan seçilir'], ['Ctrl A', 'Bütün dolapları seç'], ['Alt', 'Sürüklerken yapışmayı kapatır'], ['Ctrl D', 'Kopyala'], ['Delete', 'Sil'], ['W A S D', '3D’de ileri, sola, geri, sağa yürü. Shift ile hızlı'], ['Q / E', '3D’de yukarı çık, aşağı in'], ['P / 3', 'Plan ve 3D arasında geç'], ['Esc', 'Sürüklemeyi ya da çizimi bırak, seçimi kaldır']] as const, REPO = 'https://github.com/tahacagrimen/acik-dolap';
 export function HelpDialog() {
   return (
     <Modal title="Nasıl kullanılır?" onClose={() => useStore.getState().set({ dialog: undefined })}>
@@ -73,9 +73,12 @@ export function HelpDialog() {
         <li><b>Kapıları, pencereleri ve dolapları sürükle.</b> Hepsi planda da 3D’de de tutulup taşınır. Dolu sıraya bıraktığın dolaba komşuları yer açar. Alt dolabı duvardan çekersen ada olur. Telefonda önce parmağını basılı tut.</li>
         <li><b>Birkaç dolabı birlikte düzenle.</b> Shift ile tıkla ya da araç çubuğundaki çoklu seçim düğmesine bas. Seçtiklerin birlikte taşınır, kopyalanır, silinir ve renk değiştirir.</li>
         <li><b>Açık kalan yerleri kapat.</b> “Boşlukları ve yanları tamamla” dolgu parçalarını ve görünen yan panelleri ekler.</li>
+        <li><b>Tesisatı ve kolonu yerine koy.</b> Oda bölümünden su, gider, priz, gaz, kolon ya da boru sürükle. Arkasındaki dolabın arkalığında yeri açılır, kolonun önündeki alt dolap sığ kesilir. Hepsi CNC dosyasına girer.</li>
+        <li><b>Kapak modelini seç.</b> Stil bölümünde bütün mutfağa, dolabı seçince yalnız ona: düz, çerçeveli, çizgili, lambri ya da camlı.</li>
         <li><b>İstersen LED çıtası ekle.</b> Üst dolabı seçip araç çubuğundaki ışık düğmesine bas; yan yana duran dolapların altına tek çıta gelir.</li>
         <li><b>Levhanı ve aksesuarını gir.</b> Stil bölümüne levhanın kumpasla ölçtüğün kalınlığını, menteşenin ve rayın ölçüsünü yaz.</li>
-        <li><b>Önce deneme köşesini kes.</b> Üretim ekranından indir, birleşimi elinde gör. Sonra asıl dosyaları kestir.</li>
+        <li><b>Önce deneme köşesini kes.</b> Üretim ekranından indir, birleşimi elinde gör. Panel yuvaya girmiyorsa ölçtüğün genişliği “Freze çapı ve deneme sonucu” bölümüne yaz, G-code düzelir.</li>
+        <li><b>CNC’n yoksa atölyeye gönder.</b> Üretim ekranındaki atölye paketinde çizimler, listeler ve atölyenin okuyacağı not hazırdır.</li>
       </ol>
       <h3>Klavye</h3><dl className="tuslar">{KEYS.map(([k, t]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{t}</dd></div>)}</dl>
       <h3>Verilerin</h3><p>Tasarımın bu tarayıcıdan çıkmaz. Üyelik, reklam ve ölçümleme yoktur. Paylaşım bağlantısı tasarımı kendi içinde taşır.</p>

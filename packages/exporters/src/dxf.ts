@@ -1,4 +1,4 @@
-import type { CutPart, Op, Vec2 } from '@acik-dolap/engine';
+import type { CutPart, FaceOp, Op, Part, Vec2 } from '@acik-dolap/engine';
 import { toSheet, type Placement } from '@acik-dolap/nesting';
 import type { Production, StockPlan } from '@acik-dolap/planner';
 import { shapeOf } from '@acik-dolap/planner';
@@ -11,7 +11,9 @@ export function layerOf(o: Op): string {
   if (o.kind === 'hole') return `${o.d > 12 ? 'CEP' : 'DELIK'}_D${n2(o.d)}_${o.through ? 'BOY' : `Z${n2(o.depth)}`}`;
   return 'KESIM_IC';
 }
-const COLOR = (l: string) => (l === 'KESIM_DIS' ? 7 : l === 'KESIM_IC' ? 1 : l === 'LEVHA' ? 8 : l === 'YAZI' ? 9 : l.startsWith('FREZE_D10') ? 5 : l.startsWith('FREZE') ? 4 : l.startsWith('DELIK') ? 3 : 6);
+/** İkinci yüzün katmanları DESEN ile başlar: asıl levhanın işlemleriyle karışmaz */
+export const faceLayer = (o: FaceOp) => (o.kind === 'line' ? `DESEN_D${n2(o.tool)}_Z${n2(o.depth)}` : `DESEN_CEP_D${n2(2 * o.r)}_Z${n2(o.depth)}`);
+const COLOR = (l: string) => (l === 'KESIM_DIS' ? 7 : l === 'KESIM_IC' ? 1 : l === 'LEVHA' ? 8 : l.startsWith('DESEN') ? 2 : l === 'YAZI' ? 9 : l.startsWith('FREZE_D10') ? 5 : l.startsWith('FREZE') ? 4 : l.startsWith('DELIK') ? 3 : 6);
 
 /** AC1009 (R12): en eski CNC yazılımı bile açar. Birim mm, bütün geometri işlenen yüzden (üstten) görünür. */
 export class Dxf {
@@ -41,6 +43,12 @@ export function drawPart(d: Dxf, c: CutPart, f: (p: Vec2) => Vec2 = (p) => p) {
   }
 }
 export function partDxf(c: CutPart, title: string): string { const d = new Dxf(); drawPart(d, c); d.text('YAZI', [0, -30], 14, title); return d.toString(); }
+/** Kapağın dış yüzü yukarı bakar; X0 Y0 kapağın sol alt köşesidir */
+export function faceDxf(p: Part, title: string): string {
+  const d = new Dxf(), [w, h] = p.size; d.poly('KESIM_DIS', [[0, 0], [w, 0], [w, h], [0, h]]);
+  for (const o of p.face ?? []) { const l = faceLayer(o); if (o.kind === 'line') d.line(l, o.a, o.b); else { const [x, y] = o.at, [a, b] = o.size; d.poly(l, [[x, y], [x + a, y], [x + a, y + b], [x, y + b]]); } }
+  d.text('YAZI', [0, -30], 14, title); return d.toString();
+}
 export function sheetDxf(r: Production, s: StockPlan, i: number): string {
   const d = new Dxf(), { w, h } = s.result.sizes[i]!; d.poly('LEVHA', [[0, 0], [w, 0], [w, h], [0, h]]);
   for (const p of s.result.sheets[i]!) { const sh = shapeOf(r, p.id); drawPart(d, sh.cut, (q) => toSheet(p, q)); d.text('YAZI', textAt(p), 16, `${r.pieces.get(p.id)!.label} ${sh.code}`); }

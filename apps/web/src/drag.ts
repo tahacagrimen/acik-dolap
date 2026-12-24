@@ -4,7 +4,13 @@ import { view } from './view.ts';
 /** Farede hemen, dokunmatikte basılı tutunca başlayan tek sürükleme düzeni. Katalog, plan ve 3D aynı yolu kullanır. */
 export type Grip = { key: string; hit?: Vec3; edge?: 'left' | 'right' | 'turn' } | { fresh: Fresh; label: string };
 interface Job { grip: Grip; id: number; touch: boolean; x: number; y: number; held?: Held; on: boolean; wait?: ReturnType<typeof setTimeout>; raf: number; last: PointerEvent }
-let job: Job | undefined, done = 0;
+let job: Job | undefined, done = 0, down = false, solid = false, up = 0;
+addEventListener('pointerdown', () => { down = true; solid = false; }, true);
+for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { down = false; up = performance.now(); }, true);
+/** Basış bir nesnenin üstünde başladı: arada görüntü kaysa da bu tıklama seçimi kaldırmaz */
+export const onObject = () => solid;
+/** Fare basılıyken ve çift tıklama süresince görüntü kaydırılmaz; yoksa tıklama başka yere düşer */
+export const settled = () => !down && performance.now() - up > 280;
 /** Sürükleme bittikten hemen sonra gelen tıklamayı yok saymak için */
 export const justDragged = () => performance.now() - done < 80;
 const st = () => useStore.getState(), chosen = (key: string) => picked(st()).includes(key), overPanel = (x: number, y: number) => !!document.elementFromPoint(x, y)?.closest('[data-panel]');
@@ -12,7 +18,7 @@ const st = () => useStore.getState(), chosen = (key: string) => picked(st()).inc
 /** Seçime ekleyen tıklama */
 export const adds = (e: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => e.shiftKey || e.metaKey || e.ctrlKey || st().multi;
 /** Farede basınca seçer. Birlikte seçilenlerden birine basmak seçimi bozmaz: hepsi sürüklenebilir. */
-export function press(e: PointerEvent, grip: { key: string; hit?: Vec3; edge?: 'left' | 'right' | 'turn' }) { if (e.button !== 0) return; grab(e, grip); if (e.pointerType !== 'touch' && !adds(e) && !chosen(grip.key)) st().pick(grip.key); }
+export function press(e: PointerEvent, grip: { key: string; hit?: Vec3; edge?: 'left' | 'right' | 'turn' }) { if (e.button !== 0) return; solid = true; grab(e, grip); if (e.pointerType !== 'touch' && !adds(e) && !chosen(grip.key)) st().pick(grip.key); }
 export const tap = (e: MouseEvent, key: string) => { if (!justDragged()) st().pick(key, adds(e)); };
 
 export function grab(e: PointerEvent, grip: Grip) {

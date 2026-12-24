@@ -1,15 +1,18 @@
-import { bandLength } from '@acik-dolap/engine';
-import type { Production } from '@acik-dolap/planner';
+import { bandLength, type FaceOp, type Op } from '@acik-dolap/engine';
+import { finish, splashArea, splashOf, type Production, type Shape } from '@acik-dolap/planner';
 import { strToU8, zipSync } from 'fflate';
 import { shopTotal, type ShopRow } from './ayar.ts';
-import { layerOf } from './dxf.ts';
+import { faceLayer, layerOf } from './dxf.ts';
+import { tr } from './text.ts';
 
 export type Cell = string | number;
 export interface Table { name: string; rows: Cell[][] }
 const r1 = (v: number) => Math.round(v * 10) / 10;
 export const edges = (b: { x0: boolean; x1: boolean; y0: boolean; y1: boolean }) => (b.x0 && b.x1 && b.y0 && b.y1 ? 'dört kenar' : [b.x0 && 'sol', b.x1 && 'sağ', b.y0 && 'alt', b.y1 && 'üst'].filter(Boolean).join(', ') || 'yok');
+/** Boyanacak parçada levhanın adından sonra boya rengi yazar */
+const stockName = (r: Production, s: Shape) => (s.stock.startsWith('ham-') ? `Ham MDF, boya: ${finish(s.finish).name}` : r.stocks.find((q) => q.key === s.stock)!.name);
 export function cutList(r: Production): Table {
-  return { name: 'Kesim listesi', rows: [['Kod', 'Parça', 'Adet', 'Kesim boyu X (mm)', 'Kesim boyu Y (mm)', 'Kalınlık (mm)', 'Bitmiş X', 'Bitmiş Y', 'Malzeme', 'Damar', 'Bant', 'Kullanıldığı yer'], ...r.shapes.map((s): Cell[] => [s.code, s.part.name, s.pieces.length, r1(s.cut.w), r1(s.cut.h), s.cut.t, r1(s.part.size[0]), r1(s.part.size[1]), r.stocks.find((q) => q.key === s.stock)!.name, s.part.grain.toUpperCase(), edges(s.part.banding), s.pieces.map((p) => p.label).join(' ')])] };
+  return { name: 'Kesim listesi', rows: [['Kod', 'Parça', 'Adet', 'Kesim boyu X (mm)', 'Kesim boyu Y (mm)', 'Kalınlık (mm)', 'Bitmiş X', 'Bitmiş Y', 'Malzeme', 'Damar', 'Bant', 'Kullanıldığı yer'], ...r.shapes.map((s): Cell[] => [s.code, s.part.name, s.pieces.length, r1(s.cut.w), r1(s.cut.h), s.cut.t, r1(s.part.size[0]), r1(s.part.size[1]), stockName(r, s), s.part.grain.toUpperCase(), edges(s.part.banding), s.pieces.map((p) => p.label).join(' ')])] };
 }
 export const bandList = (r: Production): Table => ({ name: 'Kenar bandı', rows: [['Kod', 'Parça', 'Adet', 'Bant kalınlığı (mm)', 'Bantlanan kenar', 'Parça başına (mm)', 'Toplam (m)'], ...r.shapes.filter((s) => bandLength(s.part)).map((s): Cell[] => [s.code, s.part.name, s.pieces.length, s.cut.band, edges(s.part.banding), Math.round(bandLength(s.part)), Math.round((bandLength(s.part) * s.pieces.length) / 10) / 100])] });
 /** Kesimden sonra elde kalacak, yeniden kullanılabilecek parçalar */
@@ -17,12 +20,17 @@ export const leftList = (r: Production): Table => ({ name: 'Artan parçalar', ro
 /** Aynı vida ve köşebent farklı işlerde kullanılır; mağazada tek kalemdir */
 const MERGE: { is: RegExp; key: string; name: string }[] = [{ is: /^vida/, key: 'vida', name: 'Sunta vidası 4×30, havşa baş' }, { is: /^kosebent(-tezgah|-cita)?$/, key: 'kosebent', name: 'Köşebent 30×30, vidasıyla' }];
 const USE: Record<string, string> = { vida: 'birleşim', 'vida-on': 'çekmece önü', 'vida-tezgah': 'tezgâh', 'vida-kapama': 'görünen panel', 'vida-komsu': 'dolapları bağlama', kosebent: 'sabit ön ve dolgu', 'kosebent-tezgah': 'tezgâh', 'kosebent-cita': 'LED çıtası' };
+/** Renkli levhadan kesilen camlı kapaklarda pencerenin bantsız kalan kenarı: renk → metre. Ham MDF kapak zaten boyanır. */
+export function rawEdges(r: Production): Map<string, number> { const o = new Map<string, number>(); for (const s of r.shapes) if (!s.stock.startsWith('ham-')) for (const q of s.part.ops) if (q.kind === 'cutout' && q.name === 'Cam penceresi') o.set(s.finish, (o.get(s.finish) ?? 0) + (s.pieces.length * 2 * (q.size[0] + q.size[1])) / 1000); return o; }
 export function shopRows(r: Production): ShopRow[] {
   const o: ShopRow[] = [], put = (key: string, name: string, qty: number, unit: string, note = '') => o.push({ key, name, qty, unit, note });
-  for (const s of r.stocks) { const all = s.result.sizes.length, fresh = s.result.sizes.filter((q) => q.own === undefined).length; if (fresh || !all) put(s.key, `${s.name}, ${s.t} mm, ${s.sheet.w}×${s.sheet.h}`, fresh, 'levha', `Kullanım %${Math.round(s.result.yield * 100)}${all > fresh ? `. Elindeki ${all - fresh} parça da kullanılıyor` : ''}`); }
-  r.bands.forEach((b) => put(b.key, `${b.name}, ${b.t} mm`, b.m, 'm', '%10 pay eklendi'));
+  for (const s of r.stocks) { const all = s.result.sizes.length, fresh = s.result.sizes.filter((q) => q.own === undefined).length; if (fresh || !all) put(s.key, `${s.name}, ${tr(s.t)} mm, ${s.sheet.w}×${s.sheet.h}`, fresh, 'levha', `Kullanım %${Math.round(s.result.yield * 100)}${all > fresh ? `. Elindeki ${all - fresh} parça da kullanılıyor` : ''}`); }
+  r.bands.forEach((b) => put(b.key, `${b.name}, ${tr(b.t)} mm`, b.m, 'm', '%10 pay eklendi'));
+  for (const [k, m] of rawEdges(r)) put(`rotus-${k}`, `Kenar rötuş boyası, ${finish(k).name}`, Math.ceil(m * 10) / 10, 'm', 'Cam boşluğunun kesik kenarı için; bu kadar kenara küçük kutu yeter');
+  for (const q of r.paint) put(`boya-${q.finish}`, `Kapak boyası ve astarı, ${finish(q.finish).name}`, Math.ceil(q.area * 10) / 10, 'm²', 'Kapakların iki yüzü ve kenarları, tek kat için. Kat sayısı ve litre başına alan kutunun üstünde yazar');
   const tops = new Map<string, number>(); for (const w of r.worktop) { const k = `${Math.round(w.y1 - w.y0)}×${w.t}`; tops.set(k, (tops.get(k) ?? 0) + (w.x1 - w.x0) / 1000); }
   for (const [k, m] of tops) put(`tezgah-${k}`, `Tezgâh, ${k.replace('×', ' mm derin, ')} mm kalın`, Math.ceil(m * 100) / 100, 'm', 'Ölçüsü yerleşim planında. Kesim payı dahil değil');
+  if (r.splash.length) { const f = splashOf(r.project.style.splash!), tile = !!f.joint; put('tezgah-arasi', `Tezgâh arası, ${f.name}`, Math.ceil(splashArea(r.splash) * (tile ? 1.1 : 1) * 10 - 1e-6) / 10, 'm²', tile ? '%10 fire eklendi' : 'Parça ölçüleri yerleşim planında. Kesim payı dahil değil'); }
   for (const h of r.hardware) {
     const g = MERGE.find((m) => m.is.test(h.key)); if (!g) { put(h.key, h.name, h.qty, h.unit, h.note); continue; }
     const all = r.hardware.filter((k) => g.is.test(k.key)); if (all[0] !== h) continue;
@@ -35,7 +43,8 @@ export function shopping(r: Production): Table {
   const rows = shopRows(r), priced = rows.some((q) => q.price !== undefined), t = shopTotal(rows);
   return { name: 'Satın alma', rows: [['Ürün', 'Miktar', 'Birim', ...(priced ? ['Birim fiyat (TL)', 'Tutar (TL)'] : []), 'Not'], ...rows.map((q): Cell[] => [q.name, q.qty, q.unit, ...(priced ? [q.price ?? '', q.sum ?? ''] : []), q.note]), ...(priced ? [['Toplam', '', '', '', t.sum, t.missing ? `${t.missing} kalemin fiyatı girilmedi, toplama dahil değil` : ''] as Cell[]] : [])] };
 }
-export const opList = (r: Production): Table => ({ name: 'CNC işlemleri', rows: [['Kod', 'Parça', 'İşlem', 'Katman', 'X1', 'Y1', 'X2', 'Y2', 'Çap (mm)', 'Derinlik (mm)'], ...r.shapes.flatMap((s) => s.cut.ops.map((o): Cell[] => (o.kind === 'line' ? [s.code, s.part.name, o.name, layerOf(o), r1(o.a[0]), r1(o.a[1]), r1(o.b[0]), r1(o.b[1]), o.tool, o.through ? 'boydan boya' : o.depth] : o.kind === 'hole' ? [s.code, s.part.name, o.name, layerOf(o), r1(o.at[0]), r1(o.at[1]), '', '', o.d, o.through ? 'boydan boya' : o.depth] : [s.code, s.part.name, o.name, layerOf(o), r1(o.at[0]), r1(o.at[1]), r1(o.at[0] + o.size[0]), r1(o.at[1] + o.size[1]), '', 'boydan boya'])))] });
+const opRow = (s: Shape, o: Op | FaceOp, layer: string, name: string): Cell[] => (o.kind === 'line' ? [s.code, s.part.name, name, layer, r1(o.a[0]), r1(o.a[1]), r1(o.b[0]), r1(o.b[1]), o.tool, o.through ? 'boydan boya' : o.depth] : o.kind === 'hole' ? [s.code, s.part.name, name, layer, r1(o.at[0]), r1(o.at[1]), '', '', o.d, o.through ? 'boydan boya' : o.depth] : [s.code, s.part.name, name, layer, r1(o.at[0]), r1(o.at[1]), r1(o.at[0] + o.size[0]), r1(o.at[1] + o.size[1]), '', o.kind === 'pocket' ? o.depth : 'boydan boya']);
+export const opList = (r: Production): Table => ({ name: 'CNC işlemleri', rows: [['Kod', 'Parça', 'İşlem', 'Katman', 'X1', 'Y1', 'X2', 'Y2', 'Çap (mm)', 'Derinlik (mm)'], ...r.shapes.flatMap((s) => [...s.cut.ops.map((o) => opRow(s, o, layerOf(o), o.name)), ...(s.part.face ?? []).map((o) => opRow(s, o, faceLayer(o), `Dış yüz: ${o.name}`))])] });
 
 /** Türkçe Excel: noktalı virgül, ondalık virgül, UTF-8 BOM. Formül gibi başlayan metin etkisizleştirilir. */
 export const csv = (t: Table) => '\ufeff' + t.rows.map((r) => r.map((c) => (typeof c === 'number' ? String(c).replace('.', ',') : `"${(/^[=+\-@]/.test(c) ? `'${c}` : c).replace(/"/g, '""')}"`)).join(';')).join('\r\n') + '\r\n';

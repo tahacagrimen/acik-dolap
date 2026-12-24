@@ -1,5 +1,5 @@
 import Module, { type Manifold, type ManifoldToplevel } from 'manifold-3d';
-import { JOINT, type Cabinet, type Mat, type Op, type Part, type Vec2, type Vec3 } from '@acik-dolap/engine';
+import { GLASS, JOINT, PASS, bodyOf, derived, type Cabinet, type FaceOp, type Mat, type Op, type Part, type Vec2, type Vec3 } from '@acik-dolap/engine';
 
 let ready: Promise<Kernel> | undefined;
 /** Manifold çekirdeğini bir kez yükler. Tarayıcıda wasm adresi verilir, Node kendisi bulur. */
@@ -23,11 +23,17 @@ export class Kernel {
     if (o.kind === 'hole') { const { h, z: z0 } = z(o.depth, o.through), s = M.cylinder(h, o.d / 2, o.d / 2, o.d > 20 ? 48 : 24), r = s.translate(o.at[0], o.at[1], z0); s.delete(); return r; }
     const s = M.cube([o.size[0], o.size[1], t + 2]), r = s.translate(o.at[0], o.at[1], -1); s.delete(); return r;
   }
+  /** Dış yüzdeki desen: x dış yüze bakanın solundan, yani yerelin tersinden ölçülür */
+  private face(o: FaceOp, w: number): Manifold {
+    const { CrossSection: C } = this.m, m = ([x, y]: Vec2): Vec2 => [w - x, y];
+    if (o.kind === 'line') { const c = new C([capsule(m(o.a), m(o.b), o.tool / 2)]), s = c.extrude(o.depth + 1), r = s.translate(0, 0, -1); c.delete(); s.delete(); return r; }
+    const [x, y] = [w - o.at[0] - o.size[0], o.at[1]], r = o.r, a = C.square([o.size[0] - 2 * r, o.size[1] - 2 * r]), b = a.offset(r, 'Round', 2, 48), s = b.extrude(o.depth + 1), q = s.translate(x + r, y + r, -1); a.delete(); b.delete(); s.delete(); return q;
+  }
   /** Parçanın kendi yerelinde bitmiş katısı. Çağıran `delete()` ile bırakır. */
-  part(p: Pick<Part, 'size' | 'ops'>): Manifold {
+  part(p: Pick<Part, 'size' | 'ops' | 'face'>): Manifold {
     const { Manifold: M } = this.m, [x, y, t] = p.size, blank = M.cube([x, y, t]);
-    if (!p.ops.length) return blank;
-    const tools = p.ops.map((o) => this.tool(o, t)), cut = M.union(tools), r = blank.subtract(cut); r.volume();
+    if (!p.ops.length && !p.face?.length) return blank;
+    const tools = [...p.ops.map((o) => this.tool(o, t)), ...(p.face ?? []).map((o) => this.face(o, x))], cut = M.union(tools), r = blank.subtract(cut); r.volume();
     for (const s of [blank, cut, ...tools]) s.delete();
     return r;
   }
@@ -108,6 +114,11 @@ export function checkCabinet(k: Kernel, c: Cabinet, { tolerance = 0.05, driverLe
     const slide = (x: Body, fixed: Body[], sign: number) => { for (let v = 0; v <= 8; v += motionStep) { const s = x.s.translate(sign * v, 0, 0), q = body(`${x.id} +${v}`, s); for (const f of fixed) test(q, f, motion); s.delete(); } };
     rest.forEach((p, i) => slide(p, [A, ...rest.slice(0, i)], 1)); slide(B, rest, 1);
   }
+  // cam yuvasına oturur: kapağa değmez, kapağın iç yüzünden taşmaz
+  for (const q of c.panes) { const i = inst.get(q.door)!, T = c.mat.tFront, s = keep(k.box([q.at[0], q.at[1], T - GLASS.rabbet + 0.01], [q.size[0], q.size[1], GLASS.t])), b = body(q.id, keep(k.place(s, i.m))); for (const p of panels) test(b, p, clashes); }
+  // yeri açılan tesisat: duvardan çıkan vana, dirsek ya da fiş hiçbir panele, rafa ve çekmeceye değmez
+  const xb = bodyOf(c.spec, c.mat).left + derived(t).xc;
+  for (const q of c.spec.pass ?? []) { const x = q.x - xb, h = PASS[q.kind].need - 10, D = c.spec.D, y = D - PASS[q.kind].out; if (!c.windows.some((w) => x > w.x && x < w.x + w.w && q.z > w.z && q.z < w.z + w.h)) continue; const b = body(`tesisat ${q.kind}`, keep(k.box([q.x - h, y + 1, q.z - h], [2 * h, D - y - 1, 2 * h]))); for (const p of panels) test(b, p, clashes); }
   for (const g of c.ghosts) { const b = body(g.id, keep(k.box(g.at, g.size))); for (const p of panels) test(b, p, clashes); }
   const outside = c.parts.flatMap((p) => p.ops.filter((o) => o.kind !== 'cutout' && !o.through && o.depth > t - 3).map((o) => `${p.name}: ${o.name}`));
   const pieces = Object.fromEntries(c.parts.map((p) => { const d = solids.get(p.key)!.decompose(), n = d.length; d.forEach((x) => x.delete()); return [`${p.code} ${p.name}`, n]; }));

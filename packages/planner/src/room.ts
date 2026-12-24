@@ -1,4 +1,4 @@
-import type { CabinetSpec, Fittings, Handle, Mat, Vec2, Vec3 } from '@acik-dolap/engine';
+import type { CabinetSpec, DoorModel, Fittings, Handle, Mat, Vec2, Vec3 } from '@acik-dolap/engine';
 import { frame } from '@acik-dolap/engine';
 /**
  * Bir dolabın sırtını verdiği doğru. 0, 1, 2… odanın duvarlarıdır. FREE ve üstü duvara bağlı olmayan yöndür:
@@ -14,10 +14,12 @@ export const wallName = (w: Wall) => (isFree(w) ? 'Ada' : `${wallLetter(w)} duva
 /** swing: tek kanat, double: çift kanat, slide: sürgü, none: kapısız geçiş */
 export type Leaf = 'swing' | 'double' | 'slide' | 'none';
 export interface Opening { id: string; kind: 'door' | 'window'; wall: Wall; x: number; w: number; h: number; sill: number; leaf?: Leaf; /** odadan bakınca menteşe tarafı */ hinge?: 'left' | 'right'; /** dışarı açılır */ out?: boolean }
-export interface Column { id: string; x: number; y: number; w: number; d: number }
+/** round: tesisat borusu; w çapıdır */
+export interface Column { id: string; x: number; y: number; w: number; d: number; round?: boolean }
 export type UtilityKind = 'water' | 'drain' | 'power' | 'gas';
 export const UTILITY_NAMES: Record<UtilityKind, string> = { water: 'Su', drain: 'Gider', power: 'Priz', gas: 'Gaz' };
-export interface Utility { id: string; kind: UtilityKind; wall: Wall; x: number; z: number }
+/** w, h: dolabın arkasında açılacak yer; yoksa türünün alışılmış ölçüsü. cut false: yer açılmaz */
+export interface Utility { id: string; kind: UtilityKind; wall: Wall; x: number; z: number; w?: number; h?: number; cut?: boolean }
 /** pts: duvar köşeleri, üstten bakınca saat yönünde. i. duvar pts[i] ile pts[i+1] arasındadır. */
 export interface Room { pts: Vec2[]; h: number; openings: Opening[]; columns: Column[]; utilities: Utility[] }
 export interface Item {
@@ -31,7 +33,7 @@ export interface Item {
   front?: string;
 }
 export interface Style {
-  carcass: string; front: string; /** asılı dolapların kapağı; yoksa front */ frontUp?: string; worktop: string; handle: Handle; t: number; tFront: number; grain: boolean;
+  carcass: string; front: string; /** asılı dolapların kapağı; yoksa front */ frontUp?: string; /** kapak modeli; yoksa düz */ door?: DoorModel; worktop: string; /** tezgâh arası kaplaması; yoksa duvar boyalı kalır */ splash?: string; handle: Handle; t: number; tFront: number; grain: boolean;
   /** ayak yüksekliği */ leg: number; /** tezgâh kalınlığı */ top: number; fit: Fittings;
   /** LED çıtasının yüksekliği */ light: number; /** zemin ve duvar görünümü; üretimi etkilemez */ floor: string; paint: string;
 }
@@ -82,6 +84,8 @@ export interface Block { p: Vec2[]; z0: number; z1: number; box: [number, number
 export function solid(p: Vec2[], z0: number, z1: number): Block { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const [x, y] of p) { if (x < a) a = x; if (y < b) b = y; if (x > c) c = x; if (y > d) d = y; } return { p, z0, z1, box: [a, b, c, d] }; }
 /** Duvara göre verilen kutu; y0..y1 duvardan uzaklık */
 export const block = (r: Shape, w: Wall, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): Block => solid([at(r, w, x0, y0), at(r, w, x1, y0), at(r, w, x1, y1), at(r, w, x0, y1)], z0, z1);
+/** Kolonun üstten biçimi: köşeli ya da boru */
+export const columnShape = (c: Column): Vec2[] => (c.round ? Array.from({ length: 24 }, (_, k): Vec2 => { const a = (k * Math.PI) / 12, q = c.w / 2; return [c.x + q + q * Math.cos(a), c.y + q + q * Math.sin(a)]; }) : columnBlock(c, 1).p);
 export const columnBlock = (c: Column, h: number): Block => solid([[c.x, c.y], [c.x + c.w, c.y], [c.x + c.w, c.y + c.d], [c.x, c.y + c.d]], 0, h);
 const frontless = (s: CabinetSpec) => s.space === 'fridge' || s.space === 'hood' || (!s.space && s.zones.every((z) => z.kind === 'open'));
 export function itemBlock({ room, style }: Pick<Project, 'room' | 'style'>, i: Item): Block {

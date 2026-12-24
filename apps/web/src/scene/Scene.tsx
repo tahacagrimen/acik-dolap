@@ -1,14 +1,16 @@
 import { CameraControls, Environment, Lightformer, Line } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { PLINTH_BACK, at, block, bounds, cabinetOf, columnBlock, finish, floorOf, frontOf, itemFrame, itemProblems, lights, line, outline, next, paintOf, plinthRuns, wallLength, walls, worktops, type Block, type Item, type Opening, type Project, type Room, type Vec2, type Vec3, type Wall } from '@acik-dolap/planner';
+import { PLINTH_BACK, at, block, bounds, cabinetIn, columnShape, finish, floorOf, frontOf, itemFrame, itemProblems, lights, line, outline, next, paintOf, paintedColors, plinthRuns, splashOf, splashes, wallLength, walls, worktops, type Block, type Item, type Opening, type Project, type Room, type Splash, type Vec2, type Vec3, type Wall } from '@acik-dolap/planner';
+import type { Cabinet as Built } from '@acik-dolap/engine';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { DoubleSide, Matrix4, Mesh, NeutralToneMapping, Raycaster, Shape, Vector2, Vector3, type BufferGeometry, type Camera, type ColorRepresentation, type Group, type Intersection, type Object3D } from 'three';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
-import { adds, justDragged, press as hold, tap as touch } from '../drag.ts';
+import { adds, justDragged, onObject, press as hold, settled, tap as touch } from '../drag.ts';
 import { measures } from '../measure.ts';
 import { picked, useShown, useStore } from '../store.ts';
 import { follow, insets, view } from '../view.ts';
 import { Boxes, cabinetGeo, floorTexture, woodTexture } from './geometry.ts';
+import { useWalk, walked } from './walk.ts';
 
 RectAreaLightUniformsLib.init();
 /** Kamera arkasında kaldığı için gizlenen duvardaki kapı, arkasındaki dolabın tıklamasını kapmasın */
@@ -24,14 +26,15 @@ const press = (key: string, o: Origin) => (e: { stopPropagation: () => void; nat
 const tap = (key: string) => (e: { stopPropagation: () => void; delta: number; nativeEvent: MouseEvent }) => { e.stopPropagation(); if (e.delta < 6) touch(e.nativeEvent, key); };
 const over = { onPointerOver: (e: { stopPropagation: () => void }) => { e.stopPropagation(); document.body.style.cursor = 'grab'; }, onPointerOut: () => { document.body.style.cursor = ''; } };
 
-const Cabinet = memo(function Cabinet({ item, style, pts, bad, selected, glow, open, origin }: { item: Item; style: Project['style']; pts: Vec2[]; bad: boolean; selected: boolean; glow: boolean; open: boolean; origin: Origin }) {
-  const front = frontOf(style, item), c = cabinetOf({ style }, item.spec), g = cabinetGeo(c), m = useMemo(() => new Matrix4().set(...itemFrame({ pts }, item), 0, 0, 0, 1), [pts, item]), line = bad ? '#c4281c' : selected ? '#1f3fd8' : '#20252d', o = selected || bad ? 1 : 0.22;
+const Cabinet = memo(function Cabinet({ item, c, style, pts, bad, selected, glow, open, origin }: { item: Item; c: Built; style: Project['style']; pts: Vec2[]; bad: boolean; selected: boolean; glow: boolean; open: boolean; origin: Origin }) {
+  const front = frontOf(style, item), g = cabinetGeo(c), m = useMemo(() => new Matrix4().set(...itemFrame({ pts }, item), 0, 0, 0, 1), [pts, item]), line = bad ? '#c4281c' : selected ? '#1f3fd8' : '#20252d', o = selected || bad ? 1 : 0.22;
   return (
     <group matrixAutoUpdate={false} matrix={m} onPointerDown={press(item.id, origin)} onClick={tap(item.id)} onDoubleClick={(e) => { e.stopPropagation(); useStore.getState().set({ panel: true }); }} {...over}>
       <mesh geometry={g.body} castShadow receiveShadow><Mat id={style.carcass} glow={glow} /></mesh><Lines g={g.bodyLines} c={line} o={o} />
       <mesh geometry={g.front} castShadow={!open} receiveShadow><Mat id={front} ghost={open} glow={glow} /></mesh><Lines g={g.frontLines} c={line} o={open ? 0.35 : o} />
       <mesh geometry={g.cover} castShadow receiveShadow><Mat id={front} glow={glow} /></mesh><Lines g={g.coverLines} c={line} o={o} />
       <mesh geometry={g.light} castShadow receiveShadow><meshStandardMaterial color="#dfe2e5" roughness={0.35} metalness={0.25} /></mesh><Lines g={g.lightLines} c={line} o={o} />
+      {g.pane && !open && <mesh geometry={g.pane} raycast={noRay}><meshStandardMaterial color="#bcd6e4" roughness={0.04} metalness={0.1} transparent opacity={0.28} depthWrite={false} /></mesh>}
       {!open && <mesh geometry={g.metal} castShadow><meshStandardMaterial color="#b4bac0" roughness={0.28} metalness={0.7} /></mesh>}
       <mesh geometry={g.dark} castShadow><meshStandardMaterial color="#1c1f24" roughness={0.3} /></mesh>
     </group>
@@ -53,8 +56,17 @@ function Hole({ r, o, origin, on }: { r: Room; o: Opening; origin: Origin; on: b
       <Solids list={leaf} lines><meshStandardMaterial color="#f0ece2" roughness={0.6} /></Solids><Solids list={knob}><meshStandardMaterial color="#9ea5ac" metalness={0.7} roughness={0.3} /></Solids></group>
   );
 }
+/** Tezgâh arası: duvarın önünde 8 mm kalınlık, fayansta 200 × 100 mm şaşırtmalı derz */
+function Tiles({ r, list, id }: { r: Room; list: Splash[]; id: string }) {
+  const f = splashOf(id), key = JSON.stringify(list), joints = useMemo(() => {
+    const b = new Boxes(), put = (w: Wall, x: number, z: number) => { const q = at(r, w, x, 8.8); b.edge.push(q[0], q[1], z); };
+    if (f.joint) for (const s of list) for (let z = s.z0, k = 0; z < s.z1; z += 100, k++) { if (k) { put(s.wall, s.x0, z); put(s.wall, s.x1, z); } for (let x = Math.ceil((s.x0 - (k % 2) * 100) / 200) * 200 + (k % 2) * 100; x < s.x1; x += 200) if (x > s.x0) { put(s.wall, x, z); put(s.wall, x, Math.min(s.z1, z + 100)); } }
+    return b.lines();
+  }, [r.pts, key, f]);
+  return <><Solids list={list.map((q) => block(r, q.wall, q.x0, q.x1, 0, 8, q.z0, q.z1))} shadow={false}><meshStandardMaterial color={f.color} roughness={f.joint ? 0.3 : 0.5} /></Solids>{f.joint && <Lines g={joints} c={f.joint} o={0.9} />}</>;
+}
 /** Duvarlar yalnız oda içinden görünür: kamera arkasına geçince gizlenir, yerde ince bir iz kalır */
-function Walls({ r, paint, origin, sel }: { r: Room; paint: string; origin: Origin; sel: string | undefined }) {
+function Walls({ r, paint, origin, sel, tiles, splash }: { r: Room; paint: string; origin: Origin; sel: string | undefined; tiles: Splash[]; splash: string | undefined }) {
   const groups = useRef<(Group | null)[]>([]), v = useMemo(() => new Vector3(), []);
   const geo = useMemo(() => {
     const out = outline(r, THICK); return walls(r).map((w) => {
@@ -67,7 +79,7 @@ function Walls({ r, paint, origin, sel }: { r: Room; paint: string; origin: Orig
   }, [r]);
   useFrame(({ camera }) => { const [X, Y] = toRoom(origin, v.copy(camera.position)); for (const w of walls(r)) { const g = groups.current[w]; if (!g) continue; const l = line(r, w); g.visible = (X - l.o[0]) * l.n[0] + (Y - l.o[1]) * l.n[1] > -THICK; } });
   return <>{geo.map((g, w) => <group key={w}>{/* iz, duvar yüzüyle aynı düzlemde: titreşmesin diye bir adım geride çizilir */}<mesh geometry={g.curb} raycast={noRay}><meshStandardMaterial color="#454c57" roughness={1} side={DoubleSide} polygonOffset polygonOffsetFactor={2} polygonOffsetUnits={4} /></mesh><group ref={(e) => { groups.current[w] = e; }}><mesh geometry={g.face} receiveShadow raycast={noRay}><meshStandardMaterial color={paint} roughness={0.95} side={DoubleSide} /></mesh><mesh geometry={g.cap} raycast={noRay}><meshStandardMaterial color="#454c57" roughness={1} side={DoubleSide} /></mesh>
-    {r.openings.filter((o) => o.wall === w).map((o) => <Hole key={o.id} r={r} o={o} origin={origin} on={sel === o.id} />)}{r.utilities.filter((q) => q.wall === w).map((q) => <group key={q.id} onPointerDown={press(q.id, origin)} onClick={tap(q.id)} {...over}><Knob r={r} w={w} x={q.x} z={q.z} c={UTIL[q.kind]} on={sel === q.id} /></group>)}</group></group>)}</>;
+    {splash && tiles.some((q) => q.wall === w) && <Tiles r={r} list={tiles.filter((q) => q.wall === w)} id={splash} />}{r.openings.filter((o) => o.wall === w).map((o) => <Hole key={o.id} r={r} o={o} origin={origin} on={sel === o.id} />)}{r.utilities.filter((q) => q.wall === w).map((q) => <group key={q.id} onPointerDown={press(q.id, origin)} onClick={tap(q.id)} {...over}><Knob r={r} w={w} x={q.x} z={q.z} c={UTIL[q.kind]} on={sel === q.id} /></group>)}</group></group>)}</>;
 }
 function Knob({ r, w, x, z, c, on }: { r: Room; w: Wall; x: number; z: number; c: string; on: boolean }) { const [X, Y] = at(r, w, x, 0), l = line(r, w), a = Math.atan2(l.n[1], l.n[0]) - Math.PI / 2; return <mesh raycast={seenRay} position={[X + l.n[0] * 9, Y + l.n[1] * 9, z]} rotation={[0, 0, a]}><cylinderGeometry args={[on ? 52 : 42, on ? 52 : 42, 18, 28]} /><meshStandardMaterial color={c} roughness={0.45} {...(on ? { emissive: c, emissiveIntensity: 0.5 } : {})} /></mesh>; }
 function Floor({ r, id }: { r: Room; id: string }) { const f = floorOf(id), shape = useMemo(() => new Shape(r.pts.map(([x, y]) => new Vector2(x, y))), [r.pts]); return <mesh receiveShadow raycast={noRay}><shapeGeometry args={[shape]} /><meshStandardMaterial key={id} map={floorTexture(f.id, f.kind, f.color, f.joint)} roughness={f.kind === 'karo' ? 0.45 : 0.75} /></mesh>; }
@@ -103,13 +115,18 @@ function Rig({ origin, id, onReady }: { origin: Origin; id: string; onReady: () 
     const k = kept, back = () => { if (k?.id !== id) return home(false); const a = toWorld(origin, k.from), b = toWorld(origin, k.to); void ctl.current?.setLookAt(a.x, a.y, a.z, b.x, b.y, b.z, false); }; back(); const t = setTimeout(back, 40);
     return () => { clearTimeout(t); const c = ctl.current; if (c) kept = { id, from: toRoom(origin, c.getPosition(new Vector3())), to: toRoom(origin, c.getTarget(new Vector3())) }; };
   }, [id, origin]);
-  // açık paneller kadar kaydırılmış bakış
-  useEffect(() => { const t = setTimeout(() => { const m = insets(), c = camera as { setViewOffset?: (...a: number[]) => void }; c.setViewOffset?.(size.width, size.height, (m.r - m.l) / 2, (m.b - m.t) / 2, size.width, size.height); invalidate(); }, 30); return () => clearTimeout(t); }, [size, camera, drawer, panel]);
+  // açık paneller kadar kaydırılmış bakış. Tıklama bitmeden kaymaz: kayarsa bırakılan fare boşluğa düşer ve seçim kalkar.
+  const shift = useRef<{ x: number; y: number; w: number; h: number }>(undefined); useEffect(() => {
+    let t: ReturnType<typeof setTimeout>, raf = 0; const put = (x: number, y: number) => { shift.current = { x, y, w: size.width, h: size.height }; (camera as { setViewOffset?: (...a: number[]) => void }).setViewOffset?.(size.width, size.height, x, y, size.width, size.height); invalidate(); };
+    const go = () => { const s = shift.current, still = s?.w === size.width && s.h === size.height; if (still && !settled()) { t = setTimeout(go, 50); return; } const m = insets(), x = (m.r - m.l) / 2, y = (m.b - m.t) / 2; if (!still) return put(x, y); const from = performance.now(), run = () => { const k = Math.min(1, (performance.now() - from) / 180), e = 1 - (1 - k) ** 3; put(s.x + (x - s.x) * e, s.y + (y - s.y) * e); if (k < 1) raf = requestAnimationFrame(run); }; run(); };
+    t = setTimeout(go, 30); return () => { clearTimeout(t); cancelAnimationFrame(raf); };
+  }, [size, camera, drawer, panel]);
+  useWalk((x, y, z) => { const c = ctl.current; if (!c || useStore.getState().live) return; const r = room(), b = bounds(r), q = walked(c.getPosition(new Vector3(), true), c.getTarget(new Vector3(), true), x, y, z, { min: toWorld(origin, [b.x0, b.y1, 0]), max: toWorld(origin, [b.x1, b.y0, r.h]), out: 6, near: 0.7 }); void c.setLookAt(q.eye.x, q.eye.y, q.eye.z, q.aim.x, q.aim.y, q.aim.z, true); }, 1.9);
   useFrame(() => { follow(); if (!drawn.current) { drawn.current = true; requestAnimationFrame(onReady); } });
   return <CameraControls ref={ctl} makeDefault smoothTime={0.22} draggingSmoothTime={0.06} minDistance={0.7} maxDistance={22} maxPolarAngle={Math.PI / 2 - 0.02} dollyToCursor />;
 }
 function Content({ onReady }: { onReady: () => void }) {
-  const { id, project, sel, also, live, open, uppers, evening } = useStore(), group = picked({ sel, also }), p = useShown(), r = p.room, origin = useMemo((): Origin => { const b = bounds(project.room); return { x: b.cx, y: b.cy }; }, [id]), items = uppers ? p.items : p.items.filter((i) => i.spec.mount !== 'wall'), shown = uppers ? p : { ...p, items }, marks = measures(p, sel, 'uc', !!live, also), b = bounds(r), S = Math.max(b.w, b.d) / 1000 + 1.5, sun = toWorld(origin, [b.cx - 1600, b.cy - 2600, 5600]), aim = toWorld(origin, [b.cx, b.cy, 600]), target = useRef<Group>(null), [, ready] = useState(0); useEffect(() => ready(1), []);
+  const { id, project, sel, also, live, open, uppers, evening } = useStore(), group = picked({ sel, also }), p = useShown(), r = p.room, origin = useMemo((): Origin => { const b = bounds(project.room); return { x: b.cx, y: b.cy }; }, [id]), items = uppers ? p.items : p.items.filter((i) => i.spec.mount !== 'wall'), shown = uppers ? p : { ...p, items }, marks = measures(p, sel, 'uc', !!live, also), tiles = useMemo(() => splashes(p), [p]), paint = useMemo(() => paintedColors(p), [p]), b = bounds(r), S = Math.max(b.w, b.d) / 1000 + 1.5, sun = toWorld(origin, [b.cx - 1600, b.cy - 2600, 5600]), aim = toWorld(origin, [b.cx, b.cy, 600]), target = useRef<Group>(null), [, ready] = useState(0); useEffect(() => ready(1), []);
   return (
     <>
       <color attach="background" args={[evening ? '#20252e' : '#e6e8ec']} /><Rig origin={origin} id={id} onReady={onReady} />
@@ -117,16 +134,16 @@ function Content({ onReady }: { onReady: () => void }) {
       <hemisphereLight args={['#ffffff', '#cfc6b6', evening ? 0.42 : 0.95]} />
       <group ref={target} position={aim} /><directionalLight position={sun} {...(target.current ? { target: target.current } : {})} color={evening ? '#8fa6d8' : '#fff7ea'} intensity={evening ? 0.4 : 1.75} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0003} shadow-normalBias={0.02} shadow-camera-left={-S} shadow-camera-right={S} shadow-camera-top={S} shadow-camera-bottom={-S} />
       <group position={[-origin.x / 1000, 0, origin.y / 1000]} rotation={[-Math.PI / 2, 0, 0]} scale={0.001}>
-        <Floor r={r} id={p.style.floor} /><Walls r={r} paint={paintOf(p.style.paint).color} origin={origin} sel={sel} /><Extras p={shown} evening={evening} origin={origin} />
-        {r.columns.map((c) => <group key={c.id} onPointerDown={press(c.id, origin)} onClick={tap(c.id)} {...over}><Post c={columnBlock(c, r.h)} on={sel === c.id} paint={paintOf(p.style.paint).color} /></group>)}
-        {items.map((i) => <Cabinet key={i.id} item={i} style={p.style} pts={r.pts} bad={itemProblems(p, i).length > 0} selected={group.includes(i.id)} glow={also.length > 0 && group.includes(i.id)} open={open} origin={origin} />)}
+        <Floor r={r} id={p.style.floor} /><Walls r={r} paint={paintOf(p.style.paint).color} origin={origin} sel={sel} tiles={tiles} splash={p.style.splash} /><Extras p={shown} evening={evening} origin={origin} />
+        {r.columns.map((c) => <group key={c.id} onPointerDown={press(c.id, origin)} onClick={tap(c.id)} {...over}><Post c={{ p: columnShape(c), z0: 0, z1: r.h }} on={sel === c.id} paint={paintOf(p.style.paint).color} /></group>)}
+        {items.map((i) => <Cabinet key={i.id} item={i} c={cabinetIn(p, i, paint)} style={p.style} pts={r.pts} bad={itemProblems(p, i).length > 0} selected={group.includes(i.id)} glow={also.length > 0 && group.includes(i.id)} open={open} origin={origin} />)}
         {marks.map((m) => m.a && m.b && <Line key={m.k} points={[m.a, m.b]} color="#1f3fd8" lineWidth={1.6} raycast={noRay} depthTest={false} transparent />)}
       </group>
     </>
   );
 }
-function Post({ c, on, paint }: { c: Block; on: boolean; paint: string }) { const g = useMemo(() => { const b = new Boxes().prism(c.p, c.z0, c.z1); return { m: b.build(), l: b.lines() }; }, [JSON.stringify(c)]); return <><mesh geometry={g.m} castShadow receiveShadow><meshStandardMaterial color={paint} roughness={0.95} /></mesh><Lines g={g.l} c={on ? '#1f3fd8' : '#20252d'} o={on ? 1 : 0.35} /></>; }
+function Post({ c, on, paint }: { c: Pick<Block, 'p' | 'z0' | 'z1'>; on: boolean; paint: string }) { const g = useMemo(() => { const b = new Boxes().prism(c.p, c.z0, c.z1); return { m: b.build(), l: b.lines() }; }, [JSON.stringify(c)]); return <><mesh geometry={g.m} castShadow receiveShadow><meshStandardMaterial color={paint} roughness={0.95} /></mesh><Lines g={g.l} c={on ? '#1f3fd8' : '#20252d'} o={on ? 1 : 0.35} /></>; }
 export function Scene({ shown }: { shown: boolean }) {
   const set = useStore((s) => s.set), from = useRef<[number, number]>([0, 0]), [ready, setReady] = useState(false);
-  return <div className="tuval" style={shown ? {} : { visibility: 'hidden' }}><Canvas shadows="percentage" frameloop={shown ? 'demand' : 'never'} dpr={[1, 2]} camera={{ fov: 38, near: 0.05, far: 80, position: [0, 3, 6] }} gl={{ toneMapping: NeutralToneMapping, toneMappingExposure: 1 }} aria-label="Mutfağın 3 boyutlu görünümü" onPointerDownCapture={(e) => { from.current = [e.clientX, e.clientY]; }} onPointerMissed={(e) => { if (Math.hypot(e.clientX - from.current[0], e.clientY - from.current[1]) < 5 && !justDragged() && !adds(e)) set({ sel: undefined }); }}>{shown && <Content onReady={() => setReady(true)} />}</Canvas>{!ready && <p className="bekle orta2">3D sahne hazırlanıyor…</p>}</div>;
+  return <div className="tuval" style={shown ? {} : { visibility: 'hidden' }}><Canvas shadows="percentage" frameloop={shown ? 'demand' : 'never'} dpr={[1, 2]} camera={{ fov: 38, near: 0.05, far: 80, position: [0, 3, 6] }} gl={{ toneMapping: NeutralToneMapping, toneMappingExposure: 1 }} aria-label="Mutfağın 3 boyutlu görünümü" onPointerDownCapture={(e) => { from.current = [e.clientX, e.clientY]; }} onPointerMissed={(e) => { if (Math.hypot(e.clientX - from.current[0], e.clientY - from.current[1]) < 5 && !justDragged() && !onObject() && !adds(e)) set({ sel: undefined }); }}>{shown && <Content onReady={() => setReady(true)} />}</Canvas>{!ready && <p className="bekle orta2">3D sahne hazırlanıyor…</p>}</div>;
 }

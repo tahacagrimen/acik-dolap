@@ -1,6 +1,6 @@
 import { limitsOf, type Vec2, type Vec3 } from '@acik-dolap/engine';
 import { bays, canStand, hold, hoods, mates, type Held, type Ray } from './drag.ts';
-import { cabinetOf, detach, gapsAround, itemProblems, orient, setWidth, snap, stopsOf, uid, withCover } from './place.ts';
+import { cabinetIn, detach, gapsAround, itemProblems, orient, setWidth, snap, stopsOf, uid, withCover } from './place.ts';
 import { angleOf, at, freeWall, itemBlock, line, toWall, wallLength, walls, type Item, type Project } from './room.ts';
 /**
  * BİRLİKTE SEÇİLEN DOLAPLAR. Aralarındaki yer hiç değişmeden tek parça gibi kayar, döner, çoğalır.
@@ -99,5 +99,5 @@ export function evenWidths(p: Project, ids: readonly string[]): Project | string
   if (m.some((k) => k !== i && !mates(k, i))) return 'Yalnız aynı sıradaki dolaplar eşitlenir.'; if (m.some((k) => k.spec.space || k.spec.blind || FIXED.has(k.spec.type))) return 'Cihaz ve köşe dolaplarının genişliği eşitlenmez.'; if (m.some((k, n) => n && k.x - right(m[n - 1]!) > 5)) return 'Dolaplar yan yana ve bitişik olmalı.';
   const pad = (k: Item) => (k.spec.covers?.left ? tF : 0) + (k.spec.covers?.right ? tF : 0), body = Math.floor(((right(m.at(-1)!) - i.x - m.reduce((s, k) => s + pad(k), 0)) / m.length) * 10 + 1e-6) / 10; if (m.some((k) => { const l = limitsOf(k.spec).W; return body < l[0] || body > l[1]; })) return `Her birine ${Math.round(body)} mm düşüyor; bu ölçü sınırın dışında.`;
   let x = i.x; const n = m.map((k): Item => { const spec = structuredClone(k.spec); setWidth(spec, round(body + pad(k)), tF); const q = { ...k, spec, x: round(x) }; x += spec.W; return q; }), q = merge(p, n);
-  const err = n.map((k) => cabinetOf(p, k.spec).notices.find((t) => t.level === 'error')?.text).find(Boolean); return err ?? hoods(p, q);
+  const err = n.map((k) => cabinetIn(p, k).notices.find((t) => t.level === 'error')?.text).find(Boolean); return err ?? hoods(p, q);
 }

@@ -1,15 +1,34 @@
-import { apply, axis, bodyOf, type Cabinet, type Instance, type Mat, type Part, type Vec2, type Vec3 } from '@acik-dolap/engine';
+import { GLASS, apply, axis, bodyOf, type Cabinet, type Instance, type Mat, type Part, type Vec2, type Vec3 } from '@acik-dolap/engine';
 import { BufferAttribute, BufferGeometry, CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
 
 /** Kutuları tek geometride birleştirir: dolap başına birkaç çizim çağrısı yeter. */
 export class Boxes {
   pos: number[] = []; nrm: number[] = []; uv: number[] = []; edge: number[] = [];
-  add(m: Mat, [w, h, t]: Vec3, grain: 'x' | 'y' = 'y') {
-    const p = (x: number, y: number, z: number) => apply(m, [x, y, z]), ax = [axis(m, 0), axis(m, 1), axis(m, 2)] as const, dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    const quad = (a: Vec3, b: Vec3, c: Vec3, d: Vec3, n: Vec3, skip: number) => {
+  /** Bir parçanın yüzünü ekler; desen parçanın su yönünde akar */
+  private quads(m: Mat, grain: 'x' | 'y') {
+    const ax = [axis(m, 0), axis(m, 1), axis(m, 2)] as const, dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    return { ax, quad: (a: Vec3, b: Vec3, c: Vec3, d: Vec3, n: Vec3, skip: number) => {
       const g = skip === (grain === 'x' ? 0 : 1) ? ax[(skip + 1) % 3]! : ax[grain === 'x' ? 0 : 1], o = ax.find((v, i) => i !== skip && v !== g)!;
       for (const v of [a, b, c, a, c, d]) { this.pos.push(...v); this.nrm.push(...n); this.uv.push(dot(v, o) / 600, dot(v, g) / 1200); }
-    };
+    } };
+  }
+  /** Dış yüzünden (z=0) oyulmuş levha: d derinlik, kalınlığa eşitse boydan boya. Tesisat penceresi, cam boşluğu ve kapak deseni */
+  plate(m: Mat, [w, h, t]: Vec3, holes: { x: number; y: number; w: number; h: number; d: number }[], grain: 'x' | 'y' = 'y') {
+    const { ax, quad } = this.quads(m, grain), P = (x: number, y: number, z: number) => apply(m, [x, y, z]), neg = (v: Vec3): Vec3 => [-v[0], -v[1], -v[2]], lim = (v: number, q: number) => Math.max(0, Math.min(q, v)), H = holes.map((q) => ({ x0: lim(q.x, w), x1: lim(q.x + q.w, w), y0: lim(q.y, h), y1: lim(q.y + q.h, h), d: Math.min(t, q.d) }));
+    const cut = (v: number[]) => [...new Set(v)].sort((a, b) => a - b), X = cut([0, w, ...H.flatMap((q) => [q.x0, q.x1])]), Y = cut([0, h, ...H.flatMap((q) => [q.y0, q.y1])]), top = (i: number, j: number) => { if (i < 0 || j < 0 || i > X.length - 2 || j > Y.length - 2) return t; const x = (X[i]! + X[i + 1]!) / 2, y = (Y[j]! + Y[j + 1]!) / 2; return H.reduce((z, q) => (x > q.x0 && x < q.x1 && y > q.y0 && y < q.y1 ? Math.max(z, q.d) : z), 0); };
+    for (let i = 0; i < X.length - 1; i++) for (let j = 0; j < Y.length - 1; j++) {
+      const z = top(i, j); if (z >= t) continue; const a = X[i]!, b = X[i + 1]!, c = Y[j]!, d = Y[j + 1]!, L = top(i - 1, j), R = top(i + 1, j), B = top(i, j - 1), U = top(i, j + 1);
+      quad(P(a, c, t), P(b, c, t), P(b, d, t), P(a, d, t), ax[2], 2); quad(P(a, d, z), P(b, d, z), P(b, c, z), P(a, c, z), neg(ax[2]), 2);
+      if (B > z) quad(P(a, c, z), P(b, c, z), P(b, c, B), P(a, c, B), neg(ax[1]), 1); if (U > z) quad(P(b, d, z), P(a, d, z), P(a, d, U), P(b, d, U), ax[1], 1);
+      if (R > z) quad(P(b, c, z), P(b, d, z), P(b, d, R), P(b, c, R), ax[0], 0); if (L > z) quad(P(a, d, z), P(a, c, z), P(a, c, L), P(a, d, L), neg(ax[0]), 0);
+    }
+    const ring = (x0: number, y0: number, x1: number, y1: number, z: number) => { const c = [P(x0, y0, z), P(x1, y0, z), P(x1, y1, z), P(x0, y1, z)]; c.forEach((v, k) => this.edge.push(...v, ...c[(k + 1) % 4]!)); };
+    ring(0, 0, w, h, 0); ring(0, 0, w, h, t); for (const [x, y] of [[0, 0], [w, 0], [w, h], [0, h]] as const) this.edge.push(...P(x, y, 0), ...P(x, y, t));
+    for (const q of H) { ring(q.x0, q.y0, q.x1, q.y1, 0); if (q.d >= t || Math.min(q.x1 - q.x0, q.y1 - q.y0) > 20) ring(q.x0, q.y0, q.x1, q.y1, q.d); }
+    return this;
+  }
+  add(m: Mat, [w, h, t]: Vec3, grain: 'x' | 'y' = 'y') {
+    const p = (x: number, y: number, z: number) => apply(m, [x, y, z]), { ax, quad } = this.quads(m, grain);
     const neg = (v: Vec3): Vec3 => [-v[0], -v[1], -v[2]], c = [p(0, 0, 0), p(w, 0, 0), p(w, h, 0), p(0, h, 0), p(0, 0, t), p(w, 0, t), p(w, h, t), p(0, h, t)] as const;
     quad(c[4], c[5], c[6], c[7], ax[2], 2); quad(c[3], c[2], c[1], c[0], neg(ax[2]), 2); quad(c[0], c[1], c[5], c[4], neg(ax[1]), 1); quad(c[2], c[3], c[7], c[6], ax[1], 1); quad(c[1], c[2], c[6], c[5], ax[0], 0); quad(c[3], c[0], c[4], c[7], neg(ax[0]), 0);
     for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]] as const) this.edge.push(...c[a], ...c[b]);
@@ -20,7 +39,10 @@ export class Boxes {
   prism(p: Vec2[], z0: number, z1: number, u: Vec2 = [1, 0]) {
     const turn = p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]!; return s + a[0] * b[1] - a[1] * b[0]; }, 0) > 0, q = turn ? p : [...p].reverse(), put = (v: Vec3, n: Vec3, a: number, b: number) => { this.pos.push(...v); this.nrm.push(...n); this.uv.push(a / 600, b / 1200); }, fl = (v: Vec2, z: number, n: number) => put([v[0], v[1], z], [0, 0, n], -v[0] * u[1] + v[1] * u[0], v[0] * u[0] + v[1] * u[1]);
     for (let i = 1; i < q.length - 1; i++) { fl(q[0]!, z1, 1); fl(q[i]!, z1, 1); fl(q[i + 1]!, z1, 1); fl(q[0]!, z0, -1); fl(q[i + 1]!, z0, -1); fl(q[i]!, z0, -1); }
-    q.forEach((a, i) => { const b = q[(i + 1) % q.length]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n: Vec3 = [(b[1] - a[1]) / L, (a[0] - b[0]) / L, 0]; for (const [v, z, s] of [[a, z0, 0], [b, z0, L], [b, z1, L], [a, z0, 0], [b, z1, L], [a, z1, 0]] as const) put([v[0], v[1], z], n, z, s); this.edge.push(a[0], a[1], z0, b[0], b[1], z0, a[0], a[1], z1, b[0], b[1], z1, a[0], a[1], z0, a[0], a[1], z1); });
+    const side = q.map((a, i): Vec3 => { const b = q[(i + 1) % q.length]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / L, (a[0] - b[0]) / L, 0]; });
+    // boru gibi yuvarlak yüzde köşe yumuşaktır: ışık kırılmaz, köşesine çizgi çekilmez
+    const corner = (i: number, own: Vec3): { soft: boolean; n: Vec3 } => { const a = side[(i + q.length - 1) % q.length]!, b = side[i % q.length]!, x = a[0] + b[0], y = a[1] + b[1], l = Math.hypot(x, y); return a[0] * b[0] + a[1] * b[1] > 0.86 && l > 0 ? { soft: true, n: [x / l, y / l, 0] } : { soft: false, n: own }; };
+    q.forEach((a, i) => { const b = q[(i + 1) % q.length]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = side[i]!, ca = corner(i, n), cb = corner(i + 1, n); for (const [v, z, s] of [[a, z0, 0], [b, z0, L], [b, z1, L], [a, z0, 0], [b, z1, L], [a, z1, 0]] as const) put([v[0], v[1], z], v === a ? ca.n : cb.n, z, s); this.edge.push(a[0], a[1], z0, b[0], b[1], z0, a[0], a[1], z1, b[0], b[1], z1); if (!ca.soft) this.edge.push(a[0], a[1], z0, a[0], a[1], z1); });
     return this;
   }
   /** Dört köşeli yüzey; n yönüne bakar */
@@ -28,7 +50,7 @@ export class Boxes {
   build() { const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(this.nrm), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(this.uv), 2)); g.computeBoundingSphere(); g.computeBoundingBox(); return g; }
   lines() { const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(this.edge), 3)); g.computeBoundingSphere(); return g; }
 }
-export interface CabinetGeo { body: BufferGeometry; bodyLines: BufferGeometry; front: BufferGeometry; frontLines: BufferGeometry; metal: BufferGeometry; dark: BufferGeometry; /** kapak renginde, kapaklar gizlenince de duran paneller */ cover: BufferGeometry; coverLines: BufferGeometry; /** beyaz eşya gövdesi */ light: BufferGeometry; lightLines: BufferGeometry }
+export interface CabinetGeo { body: BufferGeometry; bodyLines: BufferGeometry; front: BufferGeometry; frontLines: BufferGeometry; metal: BufferGeometry; dark: BufferGeometry; /** kapak renginde, kapaklar gizlenince de duran paneller */ cover: BufferGeometry; coverLines: BufferGeometry; /** beyaz eşya gövdesi */ light: BufferGeometry; lightLines: BufferGeometry; /** kapak camı */ pane?: BufferGeometry }
 const cache = new WeakMap<Cabinet, CabinetGeo>();
 /** Kulp, kapaktaki delik yerlerinden üretilir: görünen kulp, delinecek yerdedir. */
 function handles(b: Boxes, c: Cabinet, parts: Map<string, Part>) {
@@ -42,9 +64,14 @@ function handles(b: Boxes, c: Cabinet, parts: Map<string, Part>) {
 }
 export function cabinetGeo(c: Cabinet): CabinetGeo {
   let g = cache.get(c); if (g) return g;
-  const parts = new Map(c.parts.map((p) => [p.key, p])), body = new Boxes(), front = new Boxes(), metal = new Boxes(), dark = new Boxes(), cover = new Boxes(), light = new Boxes(), put = (b: Boxes, i: Instance) => { const p = parts.get(i.part)!; b.add(i.m, p.size, p.grain); };
+  const parts = new Map(c.parts.map((p) => [p.key, p])), body = new Boxes(), front = new Boxes(), metal = new Boxes(), dark = new Boxes(), cover = new Boxes(), light = new Boxes(), put = (b: Boxes, i: Instance) => { 
+    const p = parts.get(i.part)!, W = p.size[0], cut = p.ops.flatMap((o) => (o.kind === 'cutout' ? [{ x: o.at[0], y: o.at[1], w: o.size[0], h: o.size[1], d: p.size[2] }] : []));
+    // desen dış yüze bakanın solundan ölçülür
+    for (const o of p.face ?? []) { if (o.kind === 'pocket') cut.push({ x: W - o.at[0] - o.size[0], y: o.at[1], w: o.size[0], h: o.size[1], d: o.depth }); else { const r = o.tool / 2; cut.push({ x: W - Math.max(o.a[0], o.b[0]) - r, y: Math.min(o.a[1], o.b[1]) - r, w: Math.abs(o.a[0] - o.b[0]) + o.tool, h: Math.abs(o.a[1] - o.b[1]) + o.tool, d: o.depth }); } }
+    if (cut.length) b.plate(i.m, p.size, cut, p.grain); else b.add(i.m, p.size, p.grain); };
   for (const i of c.instances) put(i.group === 'cover' ? cover : i.group === 'front' ? front : body, i);
   handles(metal, c, parts);
+  const pane = new Boxes(); for (const q of c.panes) { const i = c.instances.find((k) => k.id === q.door)!, z = c.mat.tFront - GLASS.rabbet, o = apply(i.m, [q.at[0], q.at[1], z]), m = [...i.m] as unknown as number[]; m[3] = o[0]; m[7] = o[1]; m[11] = o[2]; pane.add(m as unknown as Mat, [q.size[0], q.size[1], GLASS.t]); }
   const { left, W, D } = bodyOf(c.spec, c.mat), F = -22;
   if (c.spec.mount !== 'wall' && !c.spec.space) for (const x of W > 800 ? [60, W / 2, W - 60] : [60, W - 60]) for (const y of [80, D - 70]) dark.box([left + x - 18, y - 18, -c.mat.leg], [left + x + 18, y + 18, 8]);
   const grip = (x0: number, x1: number, y: number, z: number) => metal.box([x0, y - 38, z], [x1, y - 28, z + 12]).box([x0 + 10, y - 38, z], [x0 + 20, y, z + 12]).box([x1 - 20, y - 38, z], [x1 - 10, y, z + 12]);
@@ -58,7 +85,7 @@ export function cabinetGeo(c: Cabinet): CabinetGeo {
     else if (c.spec.space === 'fridge') { light.box([x, y, z + 20], [X, Y, z + h * 0.36]).box([x, y, z + h * 0.36 + 6], [X, Y, Z]); for (const [a, b] of [[z + h * 0.2, z + h * 0.34], [z + h * 0.38, z + h * 0.58]] as const) metal.box([X - 62, y + F, a], [X - 48, y, b]); }
     else light.box([x + 6, y + 24, z + 6], [X - 6, Y, Z]);
   }
-  g = { body: body.build(), bodyLines: body.lines(), front: front.build(), frontLines: front.lines(), metal: metal.build(), dark: dark.build(), cover: cover.build(), coverLines: cover.lines(), light: light.build(), lightLines: light.lines() }; cache.set(c, g); return g;
+  g = { body: body.build(), bodyLines: body.lines(), front: front.build(), frontLines: front.lines(), metal: metal.build(), dark: dark.build(), cover: cover.build(), coverLines: cover.lines(), light: light.build(), lightLines: light.lines(), ...(c.panes.length ? { pane: pane.build() } : {}) }; cache.set(c, g); return g;
 }
 let wood: CanvasTexture | undefined;
 /** Ahşap deseni: açık tonlu çizgiler, malzeme rengiyle çarpılır. Dış dosya gerekmez. */

@@ -1,16 +1,16 @@
 import { FRONT_RAIL, JOINT, channelOps, depthRows, derived, frontRailOps, hole, notchOps, rearRows, screwMat, sideOps, type Level } from './joint.ts';
 import { apply, frame, mul } from './mat.ts';
-import type { Banding, Cabinet, Group, Instance, Mat, Op, Part, Role, ScrewInstance, Stock } from './types.ts';
+import type { Banding, Cabinet, FaceOp, Group, Instance, Mat, Op, Part, Role, ScrewInstance, Stock } from './types.ts';
 
 /** Parça toplar; aynı geometriyi tek parça sayar. */
 export class Builder {
   parts = new Map<string, Part>(); instances: Instance[] = []; screws: ScrewInstance[] = [];
-  add(p: { name: string; role: Role; size: [number, number, number]; ops?: Op[]; band?: Partial<Banding>; grain?: 'x' | 'y'; stock?: Stock }, id: string, m: Mat, group: Group, sub?: string): Instance {
+  add(p: { name: string; role: Role; size: [number, number, number]; ops?: Op[]; band?: Partial<Banding>; grain?: 'x' | 'y'; stock?: Stock; face?: FaceOp[] }, id: string, m: Mat, group: Group, sub?: string): Instance {
     const n = (v: number) => Math.round(v * 1e4) / 1e4, size = p.size.map(n) as Part['size'], ops = p.ops ?? [];
     const banding: Banding = { x0: false, x1: false, y0: false, y1: false, ...p.band }, grain = p.grain ?? 'y', stock = p.stock ?? 'carcass';
-    const sig = JSON.stringify([p.role === 'horizontal' ? p.name === 'Ön kuşak' : p.role, size, ops.map(canon).sort(), banding, grain, stock]);
+    const sig = JSON.stringify([p.role === 'horizontal' ? p.name === 'Ön kuşak' : p.role, size, ops.map(canon).sort(), banding, grain, stock, (p.face ?? []).map(canon).sort()]);
     let q = this.parts.get(sig);
-    if (!q) this.parts.set(sig, (q = { key: `p${this.parts.size + 1}`, code: '', name: p.name, role: p.role, size, ops, banding, grain, stock, qty: 0 }));
+    if (!q) this.parts.set(sig, (q = { key: `p${this.parts.size + 1}`, code: '', name: p.name, role: p.role, size, ops, banding, grain, stock, qty: 0, ...(p.face?.length ? { face: p.face } : {}) }));
     else if (!q.name.split(' / ').includes(p.name)) q.name += ` / ${p.name}`;
     q.qty++;
     const inst: Instance = { id, part: q.key, name: p.name, group, m, ...(sub ? { sub } : {}) };
@@ -19,11 +19,11 @@ export class Builder {
   list(): Part[] { return [...this.parts.values()]; }
 }
 /** İşlem sırasından ve çizgi yönünden bağımsız imza */
-export function canon(o: Op): string {
+export function canon(o: Op | FaceOp): string {
   const n = (v: number) => (Math.round(v * 1e3) / 1e3 + 0).toFixed(3);
   if (o.kind === 'line') { const e = [o.a.map(n).join(), o.b.map(n).join()].sort(); return `L${n(o.tool)}|${e.join('|')}|${n(o.depth)}|${o.through}`; }
   if (o.kind === 'hole') return `H${n(o.d)}|${o.at.map(n).join()}|${n(o.depth)}|${o.through}`;
-  return `C${o.at.map(n).join()}|${o.size.map(n).join()}|${n(o.r)}`;
+  return `${o.kind === 'pocket' ? `P${n(o.depth)}|` : 'C'}${o.at.map(n).join()}|${o.size.map(n).join()}|${n(o.r)}`;
 }
 
 export interface Horizontal {

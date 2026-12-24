@@ -6,6 +6,8 @@ export * from './carcass.ts';
 export * from './cabinet.ts';
 export * from './space.ts';
 export * from './hardware.ts';
+export * from './doors.ts';
+export * from './pass.ts';
 export * from './rules.ts';
 export * from './modules.ts';
 export * from './lists.ts';

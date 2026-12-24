@@ -1,3 +1,4 @@
+import { GLASS } from './doors.ts';
 import type { Banding, Cabinet, Material, Op, Part, Vec2 } from './types.ts';
 
 /** Kanal merkezinin parça kenarını en çok geçebileceği pay: komşu parçaya değmez, kenarda tam genişlik bırakır */
@@ -12,5 +13,5 @@ export function cutPart(p: Part, m: Material): CutPart {
 }
 /** Parçanın çekilecek bant boyu (mm) */
 export const bandLength = (p: Part) => (Number(p.banding.x0) + Number(p.banding.x1)) * p.size[1] + (Number(p.banding.y0) + Number(p.banding.y1)) * p.size[0];
-/** 730 kg/m³ yoğunlukla yaklaşık ağırlık */
-export const weight = (c: Cabinet) => c.parts.reduce((a, p) => a + p.qty * p.size[0] * p.size[1] * p.size[2], 0) * 730e-9;
+/** Yaklaşık ağırlık: levha 730, cam 2500 kg/m³. Kesilip çıkan pencereler düşülür. */
+export const weight = (c: Cabinet) => c.parts.reduce((a, p) => a + p.qty * p.size[2] * (p.size[0] * p.size[1] - p.ops.reduce((q, o) => q + (o.kind === 'cutout' ? o.size[0] * o.size[1] : 0), 0)), 0) * 730e-9 + c.panes.reduce((a, q) => a + q.size[0] * q.size[1] * GLASS.t, 0) * 2500e-9;

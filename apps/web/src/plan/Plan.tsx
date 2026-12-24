@@ -1,4 +1,4 @@
-import { FRONT_DEPTH, at, block, bounds, columnBlock, drawTo, find, finish, frontOf, floorOf, itemBlock, itemProblems, labels, leaves, lights, line, next, outline, redraw, tidyShape, vertical, wallLetter, walls, worktops, type Item, type Project, type Vec2 } from '@acik-dolap/planner';
+import { FRONT_DEPTH, at, block, bounds, columnShape, drawTo, find, finish, frontOf, floorOf, itemBlock, itemProblems, labels, leaves, lights, line, next, outline, redraw, tidyShape, vertical, wallLetter, walls, worktops, yieldTo, type Item, type Project, type Vec2 } from '@acik-dolap/planner';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { adds, press, tap } from '../drag.ts';
 import { measures } from '../measure.ts';
@@ -73,9 +73,12 @@ export function Plan() {
         <g className={draw ? 'soluk' : ''}>
           <path className="zemin" d={path(s, r.pts)} style={{ fill: g.color }} />
           {walls(r).map((w) => { const n = next(r, w), key = `w:${w}`; return <path key={w} className={`duvar ${sel === key ? 'secili' : ''}`} d={path(s, [r.pts[w]!, r.pts[n]!, out[n]!, out[w]!])} onPointerDown={one(key)} onClick={tapOn(key)} />; })}
-          {r.columns.map((c) => <path key={c.id} className={`kolon ${sel === c.id ? 'secili' : ''}`} d={path(s, columnBlock(c, 1).p)} onPointerDown={one(c.id)} onClick={tapOn(c.id)} />)}
           {tops.map((t, n) => <path key={n} className="tezgah" style={{ fill: finish(p.style.worktop).color }} d={path(s, [at(r, t.wall, t.x0, t.y0), at(r, t.wall, t.x1, t.y0), at(r, t.wall, t.f1, t.y1), at(r, t.wall, t.f0, t.y1)])} />)}
-          {low.map(unit)}{high.map(unit)}
+          {low.map(unit)}
+          {/* kolonun önündeki dolapta kesik çizgi gövdenin arkasıdır; kolon yerden tavana sürdüğü için en üstte çizilir */}
+          {r.columns.length > 0 && low.map((i) => { const y = yieldTo(r, i).setback; return y > 0 && <path key={i.id} className="arkasi" d={path(s, [at(r, i.wall, i.x, y), at(r, i.wall, i.x + i.spec.W, y)], true)} />; })}
+          {high.map(unit)}
+          {r.columns.map((c) => <path key={c.id} className={`kolon ${sel === c.id ? 'secili' : ''}`} d={path(s, columnShape(c))} onPointerDown={one(c.id)} onClick={tapOn(c.id)} />)}
           {uppers && lights(p).map((l) => <path key={l.part.key} className="led" d={path(s, [at(r, l.wall, l.x0, l.y - 30), at(r, l.wall, l.x1, l.y - 30)], true)} />)}
           {r.openings.map((o) => { const bad = false; return (
             <g key={o.id} className={`bosluk ${o.kind} ${sel === o.id ? 'secili' : ''} ${bad ? 'hatali' : ''}`} onPointerDown={one(o.id)} onClick={tapOn(o.id)}>

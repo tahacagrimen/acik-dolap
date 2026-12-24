@@ -1,3 +1,4 @@
+import { thinSpots } from './doors.ts';
 import type { Cabinet, HoleOp, Op, Part, Vec2 } from './types.ts';
 const segDist = ([x, y]: Vec2, a: Vec2, b: Vec2) => { const dx = b[0] - a[0], dy = b[1] - a[1], q = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - a[0] - q * dx, y - a[1] - q * dy); };
 type Panel = Pick<Part, 'size' | 'ops'>;
@@ -19,8 +20,9 @@ export function opConflicts(p: Part, min = 2): string[] {
   for (const o of p.ops) if (o.kind === 'hole') for (const h of holeHits(o, p.size, p.ops, min)) bad.add(h);
   for (const c of p.ops) if (c.kind === 'cutout') {
     if (Math.min(c.at[0], c.at[1], p.size[0] - c.at[0] - c.size[0], p.size[1] - c.at[1] - c.size[1]) < 60) bad.add(`${c.name} kenara çok yakın`);
-    for (const l of p.ops) if (l.kind === 'line') { const x0 = Math.min(l.a[0], l.b[0]) - l.tool / 2 - min, x1 = Math.max(l.a[0], l.b[0]) + l.tool / 2 + min, y0 = Math.min(l.a[1], l.b[1]) - l.tool / 2 - min, y1 = Math.max(l.a[1], l.b[1]) + l.tool / 2 + min; if (x0 < c.at[0] + c.size[0] && x1 > c.at[0] && y0 < c.at[1] + c.size[1] && y1 > c.at[1]) bad.add(`${c.name} ile ${l.name}`); }
+    for (const l of p.ops) if (l.kind === 'line' && l.name !== 'Cam yuvası') { const x0 = Math.min(l.a[0], l.b[0]) - l.tool / 2 - min, x1 = Math.max(l.a[0], l.b[0]) + l.tool / 2 + min, y0 = Math.min(l.a[1], l.b[1]) - l.tool / 2 - min, y1 = Math.max(l.a[1], l.b[1]) + l.tool / 2 + min; if (x0 < c.at[0] + c.size[0] && x1 > c.at[0] && y0 < c.at[1] + c.size[1] && y1 > c.at[1]) bad.add(`${c.name} ile ${l.name}`); }
   }
+  for (const x of thinSpots(p)) bad.add(x);
   return [...bad];
 }
 export const conflicts = (c: Pick<Cabinet, 'parts'>) => c.parts.flatMap((p) => opConflicts(p).map((x) => `${p.name}: ${x}`));

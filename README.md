@@ -6,7 +6,7 @@ Mutfağını tarayıcıda 3D tasarla, dolapların CNC dosyalarını al. Ücretsi
 
 ![Planlayıcı: bütün ekranda 3D mutfak, solda sürüklenen hazır dolaplar, seçili dolabın üstünde araçları ve ölçüleri](docs/img/planlayici.jpg)
 
-> **Durum: 0.5, gerçek makinede henüz denenmedi.** Geometri, montaj hareketi ve G-code yazılımla denetleniyor. Dayanım yalnızca hesaplandı. İlk kesimden önce [bilinen sınırları](#bilinen-sınırlar) oku.
+> **Durum: 0.6, gerçek makinede henüz denenmedi.** Geometri, montaj hareketi ve G-code yazılımla denetleniyor. Dayanım yalnızca hesaplandı. İlk kesimden önce [bilinen sınırları](#bilinen-sınırlar) oku.
 
 ## Ne yapar
 
@@ -16,9 +16,17 @@ Mutfağını tarayıcıda 3D tasarla, dolapların CNC dosyalarını al. Ücretsi
 4. **Otomatik yerleşim:** cihazlarını seç; tek duvar, L ya da U mutfak çizdiğin odaya kendiliğinden kurulsun.
 5. **LED çıtası:** üst dolapların altına, ışığı gözden saklayan çıta tek tuşla gelir. Kesim listesine, montaj kılavuzuna ve satın almaya da girer; akşam ışığında nasıl görüneceği 3D'de belli olur.
 6. **Denetim:** çakışmayı, dar geçişi, ocak üstü mesafeyi ve kapı önünü söyler. Kalan boşlukları ve açık yanları tek tuşla tamamlar.
-7. **Stil:** kapak, gövde, tezgâh, zemin ve duvar rengi; üst dolaplara ya da tek bir dolaba ayrı kapak rengi; kulp; ayak yüksekliği; kendi menteşenin ve rayının ölçüsü.
-8. **Üretim:** bütün mutfağı ya da seçtiğin dolapları levhalara yerleştirir, tek tuşla ZIP indirir. Önceki işten kalan parçaları yazarsan önce onları kullanır; bu işten ne artacağını da söyler.
-9. **3D kurulum:** her dolabın kurulumu adım adım, hareketli olarak izlenir. Parçanın etiketindeki QR'ı telefonla okut, o dolabın kurulumu açılsın ve elindeki parça işaretlensin.
+7. **Tesisat ve kolon:** su, gider, priz ve gaz çıkışını duvara koy; önüne gelen dolabın arkalığında yeri açılır, raf ve çekmece ona göre kısalır. Kolonun ya da borunun önündeki alt dolabın gövdesi sığlaşır, ön yüz ve tezgâh sırada kalır. Hepsi kesim dosyasına hazır girer.
+8. **Kapak modelleri:** düz, çerçeveli, çizgili, lambri ve camlı. Bütün mutfağa, yalnız üst dolaplara cam olarak ya da tek dolaba seçilir. Camlı kapağın penceresi ve cam yuvası CNC'de açılır, camın ölçüsü satın alma listesine yazılır.
+9. **Stil:** kapak, gövde, tezgâh, tezgâh arası, zemin ve duvar rengi; üst dolaplara ya da tek bir dolaba ayrı kapak rengi; kulp; ayak yüksekliği; kendi menteşenin ve rayının ölçüsü.
+10. **Üretim:** bütün mutfağı ya da seçtiğin dolapları levhalara yerleştirir, tek tuşla ZIP indirir. Önceki işten kalan parçaları yazarsan önce onları kullanır; bu işten ne artacağını da söyler.
+11. **Kendi frezene göre G-code:** bilenmiş ya da 8 mm frezenin gerçek çapını yaz, takım yolu ona göre açılır. Deneme köşesinde ölçtüğün yuva genişliğinden çapı kendisi de bulur.
+12. **Atölye paketi:** CNC'n yoksa çizimleri, listeleri ve atölyenin okuyacağı notu tek ZIP olarak gönder. Fiyatların ve oda planın pakete girmez.
+13. **3D kurulum:** her dolabın kurulumu adım adım, hareketli olarak izlenir. Parçanın etiketindeki QR'ı telefonla okut, o dolabın kurulumu açılsın ve elindeki parça işaretlensin.
+
+![Kapak modeli seçimi: altta çerçeveli, üstte camlı kapaklar; tesisat borusunun önündeki alt dolap sığ kesilir, ön yüzü sırada kalır](docs/img/kapaklar.jpg)
+
+![Evye dolabının parçaları: arkalıkta su ve gider için CNC'nin açtığı yer](docs/img/tesisat.jpg)
 
 ![Birlikte seçilen üç ada dolabı: toplam genişlik, duvara uzaklıklar ve ortak ayarlar](docs/img/birlikte.jpg)
 
@@ -32,13 +40,14 @@ Mutfağını tarayıcıda 3D tasarla, dolapların CNC dosyalarını al. Ücretsi
 
 | Pakette | Biçim |
 | --- | --- |
-| Yerleştirilmiş levhalar ve tek tek parçalar | DXF, SVG |
+| Yerleştirilmiş levhalar, tek tek parçalar ve desenli kapakların dış yüzü | DXF, SVG |
 | CNC programı (GRBL; Mach3 ve LinuxCNC) | G-code |
 | Ölçülü yerleşim planı, duvar görünüşleri, tezgâh çizimi | PDF, SVG |
 | Kurulum sırası ve numaralı montaj kılavuzu | PDF |
 | Kesim, bant, artan parça ve satın alma listeleri; yazdığın fiyatlarla toplam | CSV, Excel, PDF |
 | Teknik çizimler ve 3D kurulumu açan QR kodlu etiketler | PDF |
 | Önce kesilecek küçük deneme köşesi | DXF, G-code |
+| CNC atölyesi için not: levhalar, kesim kuralları, katmanların anlamı | PDF |
 | Mutfağın 3D modeli | GLB |
 
 20 hazır modül: alt, üst, boy ve köşe dolapları; evye ve ankastre fırın dolabı; bulaşık ve çamaşır makinesi, solo ocak, solo buzdolabı ve davlumbaz yerleri; dolgu parçası.
@@ -51,7 +60,8 @@ Bütün gövdeler ve çekmeceler aynı yöntemle birleşir. Panel, yan paneldeki
 
 - Tek vida tipi, tek alet: tornavida. Minifix, kavela ve tutkal yok.
 - Birleşimin delik ve kanalları dolabın içinde kalır. Kapağın önünde yalnız kulp deliği olur, kulpsuz seçenekte o da yoktur. LED çıtasının köşebent delikleri dolabın altındadır, köşebendin altında kalır.
-- Her parça tek yüzden, 3 eksende, düz çizgilerle işlenir. Levha çevrilmez.
+- Gövde, çekmece, düz kapak ve camlı kapak tek yüzden, 3 eksende, düz çizgilerle işlenir; çevrilmez.
+- Yalnız desenli kapak (çerçeveli, çizgili, lambri) kesildikten sonra çevrilir ve dış yüzü ayrı bir programla işlenir. Ham MDF'den kesilip boyanır, kenar bandı gerekmez.
 
 ![Bir dolabın vidaları gösterilmiş, ayrılmış hali](docs/img/inceleme.jpg)
 
@@ -99,14 +109,18 @@ Mimari: [docs/mimari.md](docs/mimari.md) · Kararlar: [docs/kararlar](docs/karar
 ## Bilinen sınırlar
 
 - **Gerçek kesim yapılmadı.** G-code yalnızca benzetimde denendi. Önce havada, sonra atık levhada çalıştır.
+- **Freze çapı düzeltmesi yalnız G-code'dadır.** DXF'teki kanal çizgileri Ø10 ve Ø4 frezenin merkezidir.
 - **Yük testi yapılmadı.** Üst dolap için hesaplanan ilk hedef 60 kg. Asmadan önce kendi malzemenle dene.
 - **Boy dolapları ve 900 mm'den geniş gövdeler** için yük hesabı yok. Boy dolabını duvara mutlaka sabitle.
 - **Ray, menteşe ve cihaz ölçüleri** yaygın değerlerdir. Stil bölümüne kendi ürününün ölçüsünü gir, şemasıyla karşılaştırmadan kesme.
+- **Desenli kapağın ikinci yüzü** de yalnız benzetimde denendi. Kapağı çevirince sol alt köşesini dayamaya iyi oturt; kayarsa desen kenardan kaçar.
+- **Tesisat yerleri** duvarda senin ölçtüğün noktaya göre açılır. Kesmeden önce ölçüyü yerinde bir kez daha al; gaz ve elektrik bağlantısını yetkili kişiye yaptır.
+- **Borunun önüne üst dolap asılmaz:** vidası duvara ulaşmaz. Dolabı yana al, aradaki boşluğu dolgu parçasıyla kapat.
 - **LED çıtası ve eğik duvar** da yalnız hesapla denetlendi. 90 derece olmayan köşede tezgâh ve baza gönye kesilir; açıyı kesmeden önce yerinde ölç.
 - **Etiketteki QR** kurulumu sitenin adresinden açar; siteyi başka bir adrese taşırsan eski etiketler eski adresi gösterir. Bağlantıda yalnız o dolabın ölçüsü ve rengi bulunur, sunucuya gönderilmez.
 - **Kesim süresi** yaklaşıktır; hızlanma ve takım değişimi hesaba katılmaz.
 - **Levha kalınlığı** gövdede 17–18,6 mm olmalı.
-- Çerçeveli ya da profilli kapak, L biçimli köşe dolabı ve çok kullanıcılı hesap henüz yok.
+- L biçimli köşe dolabı ve çok kullanıcılı hesap henüz yok.
 
 ## Lisans
 
@@ -116,4 +130,4 @@ Mimari: [docs/mimari.md](docs/mimari.md) · Kararlar: [docs/kararlar](docs/karar
 
 ### In English
 
-**[Try it online](https://tahacagrimen.github.io/acik-dolap/).** Açık Dolap ("open cabinet") is a free, browser-based kitchen planner that turns a 3D design into CNC-ready files: nested DXF, G-code, cut lists, drawings, numbered assembly guides, GLB and part labels whose QR code opens an animated, step-by-step 3D assembly guide on a phone. Draw the room freely (angled walls included), then drag cabinets, doors and windows in the 2D plan or in 3D, one at a time or as a group; a start wizard can fill the room with an I, L or U kitchen, and the site keeps working offline. All cabinets share one screw-only joint, machined from a single face. Everything runs client-side, so it can be hosted as static files. The interface is in Turkish. **No part has been cut on a real machine yet**, so test on scrap first.
+**[Try it online](https://tahacagrimen.github.io/acik-dolap/).** Açık Dolap ("open cabinet") is a free, browser-based kitchen planner that turns a 3D design into CNC-ready files: nested DXF, G-code, cut lists, drawings, numbered assembly guides, GLB and part labels whose QR code opens an animated, step-by-step 3D assembly guide on a phone. Doors can be flat, shaker, line, grooved or glass-ready, and cabinet backs come with openings already cut for water, drain, sockets and gas; bodies get shallower in front of columns and pipes. G-code can be compensated for the measured diameter of your cutters, and a separate package is ready to send to a CNC shop. Draw the room freely (angled walls included), then drag cabinets, doors and windows in the 2D plan or in 3D, one at a time or as a group; a start wizard can fill the room with an I, L or U kitchen, and the site keeps working offline. All cabinets share one screw-only joint, machined from a single face. Everything runs client-side, so it can be hosted as static files. The interface is in Turkish. **No part has been cut on a real machine yet**, so test on scrap first.

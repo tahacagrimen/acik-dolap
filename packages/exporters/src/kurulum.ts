@@ -1,5 +1,5 @@
-import { CUP_SCREWS, moduleDef, type CabinetSpec } from '@acik-dolap/engine';
-import { DEFAULT_STYLE, cabinetOf, emptyProject, parseProject, type CabinetPlan, type Item, type Style } from '@acik-dolap/planner';
+import { CUP_SCREWS, moduleDef, type Cabinet, type CabinetSpec } from '@acik-dolap/engine';
+import { DEFAULT_STYLE, cabinetOf, emptyProject, parseProject, type Item, type Style } from '@acik-dolap/planner';
 import { deflateSync, inflateSync, strFromU8, strToU8 } from 'fflate';
 
 /**
@@ -13,8 +13,8 @@ const SOZLUK = strToU8('"back":true,"left":true,"right":true},"panel":true,"hob"
 export interface GuideCard { label: string; /** okutulan parçanın dolap içindeki numarası */ code: string; item?: Item; style: Style }
 type Packed = [label: string, code: string, ...([] | [spec: CabinetSpec, front: string, carcass: string, handle: Style['handle'], t: number, tFront: number, leg: number, fit: Style['fit']])];
 
-export function guideLink(site: string, label: string, code: string, c?: Pick<CabinetPlan, 'item' | 'front'>, s?: Style): string {
-  const q: Packed = c && s ? [label, code, c.item.spec, c.front, s.carcass, s.handle, s.t, s.tFront, s.leg, s.fit] : [label, code];
+export function guideLink(site: string, label: string, code: string, c?: { cabinet: Pick<Cabinet, 'spec'>; front: string }, s?: Style): string {
+  const q: Packed = c && s ? [label, code, c.cabinet.spec, c.front, s.carcass, s.handle, s.t, s.tFront, s.leg, s.fit] : [label, code];
   let b = ''; for (const v of deflateSync(strToU8(JSON.stringify(q)), { level: 9, dictionary: SOZLUK })) b += String.fromCharCode(v);
   return `${site}#k=1${btoa(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
 }

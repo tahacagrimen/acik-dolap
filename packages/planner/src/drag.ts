@@ -1,4 +1,5 @@
 import { limitsOf, moduleDef, type ModuleType, type Vec2, type Vec3 } from '@acik-dolap/engine';
+import { canYield } from './fit.ts';
 import { itemProblems, mountZ, setWidth, snap, turn, uid, withCover } from './place.ts';
 import { moveWall, movePoint } from './shape.ts';
 import { FRONT_DEPTH, WALL_Z, angleOf, at, bounds, block, clip, columnBlock, freeWall, hasHob, inside, isFree, itemBlock, line, nearWalls, openSpans, range, subtract, toWall, wallLength, walls, type Column, type Item, type Leaf, type Opening, type Project, type Room, type Utility, type UtilityKind, type Wall } from './room.ts';
@@ -15,7 +16,7 @@ export function find(p: Project, key: string | undefined): Ref | undefined {
   const c = p.room.columns.find((q) => q.id === key); if (c) return { kind: 'column', v: c }; const u = p.room.utilities.find((q) => q.id === key); return u && { kind: 'utility', v: u };
 }
 /** Katalogdan sürüklenebilenler */
-export type Fresh = { item: ModuleType } | { door: Leaf } | { window: number } | { column: true } | { utility: UtilityKind };
+export type Fresh = { item: ModuleType } | { door: Leaf } | { window: number } | { column: true; pipe?: boolean } | { utility: UtilityKind };
 type Edge3 = 'left' | 'right' | 'turn';
 export interface Held { p: Project; key: string; ref: Ref; fresh: boolean; /** üstten bakış: ışın duvara çarpmaz */ flat: boolean; /** tutulan noktanın nesneye göre yeri */ dx: number; dy: number; dz: number; /** tutulan noktanın yerden yüksekliği */ zg: number; from: Vec2; edge?: Edge3; /** birlikte seçilenler: yerine oturtma, odada durabilme ve duvara dönebilme kuralı (group.ts) */ sit?: Sit; stand?: boolean; lean?: boolean }
 type Sit = (v: Item, x: number, o: { off?: number | undefined; reach?: number; free?: boolean }) => { p: Project; bad?: string };
@@ -47,7 +48,7 @@ export function take(p: Project, f: Fresh, flat: boolean): Held {
   const base = { p, fresh: true, flat, dx: 0, dy: 0, dz: 0, zg: 0, from: [0, 0] as Vec2 };
   if ('item' in f) { const spec = moduleDef(f.item).create(), i: Item = { id: uid(), wall: 0, x: 0, z: mountZ(spec, p.style), spec }; return { ...base, key: i.id, ref: { kind: 'item', v: i }, dx: spec.W / 2, dy: spec.D / 2, dz: spec.H / 2, zg: i.z + spec.H / 2 }; }
   if ('door' in f || 'window' in f) { const o = newOpening(f); return { ...base, key: o.id, ref: { kind: 'opening', v: o }, dx: o.w / 2, dz: o.h / 2 }; }
-  if ('column' in f) { const c: Column = { id: uid('c'), x: 0, y: 0, w: 300, d: 300 }; return { ...base, key: c.id, ref: { kind: 'column', v: c }, dx: 150, dy: 150 }; }
+  if ('column' in f) { const n = f.pipe ? 110 : 300, c: Column = { id: uid('c'), x: 0, y: 0, w: n, d: n, ...(f.pipe ? { round: true } : {}) }; return { ...base, key: c.id, ref: { kind: 'column', v: c }, dx: n / 2, dy: n / 2 }; }
   const u: Utility = { id: uid('t'), kind: f.utility, wall: 0, x: 0, z: f.utility === 'power' ? 1100 : 500 }; return { ...base, key: u.id, ref: { kind: 'utility', v: u } };
 }
 /** free: yapışma kapalı (Alt). reach: yapışma uzaklığı, mm */
@@ -95,7 +96,7 @@ export const mates = (a: Item, b: Item) => a.id !== b.id && a.wall === b.wall &&
 export function bays(p: Project, i: Item): [number, number][] {
   const r = p.room; if (i.off !== undefined) return [[-1e6, 1e6]]; const me = itemBlock(p, i), cut: [number, number][] = [], cross = (z0: number, z1: number) => z0 < me.z1 - 1 && z1 > me.z0 + 1, into = (q: Vec2[], d: number) => { const v = clip(q.map((k) => toWall(r, i.wall, k)), 1, 1, d); if (v.length > 2) cut.push(range(v, 0)); };
   for (const o of r.openings) { if (!cross(o.sill, o.sill + o.h)) continue; if (o.wall === i.wall) cut.push([o.x, o.x + o.w]); else into(block(r, o.wall, o.x, o.x + o.w, 0, o.kind === 'door' ? 600 : 200, 0, 1).p, i.spec.D + FRONT_DEPTH); }
-  for (const c of r.columns) into(columnBlock(c, 1).p, i.spec.D + FRONT_DEPTH);
+  for (const c of r.columns) if (!canYield(r, i, c)) into(columnBlock(c, 1).p, i.spec.D + FRONT_DEPTH);
   for (const k of p.items) if (k.id !== i.id && !mates(k, i)) { const b = itemBlock(p, k); if (!cross(b.z0, b.z1)) continue; if (k.wall === i.wall) cut.push([k.x, k.x + k.spec.W]); else { const o = k.off ?? 0; into(block(r, k.wall, k.x, k.x + k.spec.W, o, o + k.spec.D + FRONT_DEPTH + (i.spec.space === 'filler' ? 0 : 50), 0, 1).p, i.spec.D + 69); } }
   return subtract(openSpans(r, i.wall, i.spec.D), cut);
 }

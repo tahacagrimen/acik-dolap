@@ -1,8 +1,10 @@
-import { aabb, type Vec2 } from '@acik-dolap/engine';
-import { finish } from './palette.ts';
-import { cabinetOf, clearance, labels, plinthRuns, worktops, type Top } from './place.ts';
+import { aabb, apply, type Vec2 } from '@acik-dolap/engine';
+import { paintedColors, yieldTo } from './fit.ts';
+import { finish, splashOf } from './palette.ts';
+import { splashArea, splashes } from './splash.ts';
+import { cabinetIn, clearance, labels, plinthRuns, worktops, type Top } from './place.ts';
 import { lights } from './production.ts';
-import { UTILITY_NAMES, at, block, bounds, columnBlock, frontOf, isFree, itemBlock, outline, range, toWall, wallLetter, wallLength, wallName, walls, type Item, type Opening, type Project, type Room, type Wall } from './room.ts';
+import { UTILITY_NAMES, at, block, bounds, columnBlock, frontOf, isFree, itemBlock, outline, range, toWall, wallLetter, wallLength, wallName, walls, clip, columnShape, type Item, type Opening, type Project, type Room, type Wall } from './room.ts';
 
 /** Ölçülü 2B çizim. Birim mm, y aşağı. Aynı çizim ekranda SVG, dosyada PDF olur. */
 export type Prim =
@@ -43,10 +45,13 @@ export function topPlan(p: Project, simple: boolean | 'harf' = false): Plan {
   const r = p.room, b = bounds(r), u = Math.max(b.w, b.d) / 62, s = new Sheet(u), F = ([x, y]: Vec2): Vec2 => [x, -y], poly = (q: Vec2[], o: Parameters<Sheet['path']>[1]) => s.path(q.map(F), { close: true, ...o }), wall = simple ? 1.6 * u : Math.max(100, 1.6 * u), box = (w: Wall, x0: number, x1: number, y0: number, y1: number, o: Parameters<Sheet['path']>[1]) => poly(block(r, w, x0, x1, y0, y1, 0, 0).p, o), lab = labels(p);
   poly(outline(r, wall), { fill: '#c9cdd4' }); poly(r.pts, { fill: '#ffffff', stroke: INK, w: 0.2 * u });
   for (const o of r.openings) { box(o.wall, o.x, o.x + o.w, -wall, 0, { fill: o.kind === 'door' ? '#ffffff' : '#cfe2f1', stroke: INK, w: 0.12 * u }); if (!simple) for (const l of leaves(r, o)) s.path([l.hinge, ...l.arc.slice().reverse()].map(F), { stroke: SOFT, w: 0.1 * u, dash: true }); }
-  for (const c of r.columns) poly(columnBlock(c, 1).p, { fill: '#c9cdd4', stroke: INK, w: 0.12 * u });
+  const posts = () => { for (const c of r.columns) poly(columnShape(c), { fill: '#c9cdd4', stroke: INK, w: 0.12 * u }); };
   const low = p.items.filter((i) => i.spec.mount !== 'wall'), high = p.items.filter((i) => i.spec.mount === 'wall'), front = (i: Item) => finish(frontOf(p.style, i)).color, top = finish(p.style.worktop).color, tops = worktops(p);
   for (const t of tops) poly([at(r, t.wall, t.x0, t.y0), at(r, t.wall, t.x1, t.y0), at(r, t.wall, t.f1, t.y1), at(r, t.wall, t.f0, t.y1)], { fill: simple ? top : '#f1f2f4', stroke: SOFT, w: 0.1 * u });
   for (const i of low) box(i.wall, i.x, i.x + i.spec.W, i.off ?? 0, (i.off ?? 0) + i.spec.D, i.spec.mount === 'tall' ? { fill: simple ? front(i) : '#dfe3ea', stroke: INK, w: 0.16 * u } : { ...(simple ? {} : { fill: i.spec.space ? '#ffffff' : '#f1f2f4' }), stroke: INK, w: (simple ? 0.12 : 0.16) * u });
+  // kolon dolabın üstünde çizilir: dolap onun önünde kısalır. Kesik çizgi gövdenin arkasıdır
+  for (const i of simple || !r.columns.length ? [] : low) { const y = yieldTo(r, i).setback; if (y) s.path([at(r, i.wall, i.x, y), at(r, i.wall, i.x + i.spec.W, y)].map(F), { stroke: SOFT, w: 0.1 * u, dash: true }); }
+  posts();
   if (simple === 'harf') for (const w of walls(r)) { const [x, y] = F(at(r, w, wallLength(r, w) / 2, -wall - 1.7 * u)); s.text([x, y + 0.8 * u], wallLetter(w), 2.3, { bold: true, color: SOFT }); }
   if (simple) return s.done('Üstten');
   for (const t of tops) for (const c of t.cuts) { const w = Math.min(560, c.W - 60) / 2; box(t.wall, t.x0 + c.x - w, t.x0 + c.x + w, t.y1 - 560, t.y1 - 90, { stroke: SOFT, w: 0.1 * u, fill: '#ffffff' }); }
@@ -66,7 +71,7 @@ export function topPlan(p: Project, simple: boolean | 'harf' = false): Plan {
     const row = low.filter((i) => i.wall === w && i.off !== undefined && Math.abs(i.off - off) < 1), e = (y: number) => (v: number): Vec2 => F(at(r, w, v, y)); s.chain(e(off + row[0]!.spec.D + 2.4 * u), row.flatMap((i) => [i.x, i.x + i.spec.W]));
     for (const g of around(p, row)) s.dim(F(g.a), F(g.b), mm(g.v), BLUE);
   }
-  return s.done('Üstten görünüş', ['Düz çizgi yerdeki, mavi kesik çizgi duvara asılı dolaplar. Ölçüler mm. Harfler duvarları gösterir.', ...(lights(p).length ? ['Sarı çizgi LED çıtası.'] : []), ...(r.utilities.length ? [`Noktalar: ${[...new Set(r.utilities.map((q) => q.kind))].map((q) => `${UTILITY_NAMES[q]} (${{ water: 'mavi', drain: 'gri', power: 'sarı', gas: 'kırmızı' }[q]})`).join(', ')}.`] : [])]);
+  return s.done('Üstten görünüş', ['Düz çizgi yerdeki, mavi kesik çizgi duvara asılı dolaplar. Ölçüler mm. Harfler duvarları gösterir.', ...(lights(p).length ? ['Sarı çizgi LED çıtası.'] : []), ...(low.some((i) => yieldTo(r, i).setback) ? ['Kolonun ya da borunun önündeki dolabın gövdesi gri kesik çizgide biter; ön yüzü sıradadır.'] : []), ...(r.utilities.length ? [`Noktalar: ${[...new Set(r.utilities.map((q) => q.kind))].map((q) => `${UTILITY_NAMES[q]} (${{ water: 'mavi', drain: 'gri', power: 'sarı', gas: 'kırmızı' }[q]})`).join(', ')}.`] : [])]);
 }
 /** Ada sıraları: yön ve arka hattı */
 export function isles(p: Project): [Wall, number][] { const o: [Wall, number][] = []; for (const i of p.items) if (i.off !== undefined && !o.some(([w, y]) => w === i.wall && Math.abs(y - i.off!) < 1)) o.push([i.wall, i.off]); return o; }
@@ -86,16 +91,29 @@ export function elevationPlan(p: Project, wall: Wall, off?: number, name = 'Ada'
     for (const i of p.items) if (i.wall !== wall && i.off === undefined) { const b = itemBlock(p, i), q = b.p.map((v) => toWall(r, wall, v)), [y0, y1] = range(q, 1), [a, c] = range(q, 0).map((v) => Math.max(X0, Math.min(X1, v))) as Vec2; if (y0 < 620 && y1 > 0 && c - a > 1) rect(a, Math.max(b.z0, i.spec.mount === 'wall' ? 0 : p.style.leg), c, b.z1, { fill: LIGHT, stroke: '#c3c8d0', w: 0.08 * u }); }
     for (const o of r.openings.filter((q) => q.wall === wall)) { rect(o.x, o.sill, o.x + o.w, o.sill + o.h, { fill: o.kind === 'door' ? '#f3f1ea' : '#e2eef7', stroke: SOFT, w: 0.12 * u }); s.text([o.x + o.w / 2, Z(o.sill + o.h) + 2.2 * u], `${o.kind === 'door' ? 'Kapı' : 'Pencere'} ${mm(o.w)} × ${mm(o.h)}`, 0.9, { color: SOFT }); }
   }
-  const mine = (o: number | undefined) => (off === undefined ? o === undefined : o !== undefined && Math.abs(o - off) < 1);
+  // duvara yakın kolon ve borular dolapların arkasında kalır
+  const posts = off !== undefined ? [] : r.columns.flatMap((c) => { const q = clip(clip(columnBlock(c, 1).p.map((v) => toWall(r, wall, v)), 1, -50, 620), 0, X0, X1); if (q.length < 3) return []; const [a, b] = range(q, 0), [, d] = range(q, 1); return b - a > 1 ? [{ a, b, d, round: !!c.round }] : []; });
+  for (const q of posts) rect(q.a, 0, q.b, top, { fill: '#e3e5e9', stroke: SOFT, w: 0.12 * u });
+  const paint = paintedColors(p), mine = (o: number | undefined) => (off === undefined ? o === undefined : o !== undefined && Math.abs(o - off) < 1);
   for (const q of plinthRuns(p).filter((k) => k.wall === wall && mine(k.off))) rect(q.f0, 3, q.f1, p.style.leg, { fill: '#eceae3', stroke: SOFT, w: 0.08 * u });
-  const tags: (() => void)[] = [];
+  const wet = off === undefined ? splashes(p).filter((q) => q.wall === wall) : []; for (const q of wet) rect(q.x0, q.z0, q.x1, q.z1, { fill: '#eef3ee', stroke: SOFT, w: 0.08 * u });
+  const tags: (() => void)[] = [], open: number[][] = [];
   for (const i of row) {
-    const c = cabinetOf(p, i.spec), size = new Map(c.parts.map((q) => [q.key, q.size])), ghosts = c.ghosts;
+    const c = cabinetIn(p, i, paint), size = new Map(c.parts.map((q) => [q.key, q.size])), ghosts = c.ghosts;
     if (!i.spec.space) rect(i.x, i.z, i.x + i.spec.W, i.z + i.spec.H, { fill: '#fbfbf9', stroke: INK, w: 0.16 * u });
     for (const g of ghosts) rect(i.x + g.at[0], i.z + g.at[2], i.x + g.at[0] + g.size[0], i.z + g.at[2] + g.size[2], { fill: '#eceef1', stroke: SOFT, w: 0.12 * u });
     for (const q of c.instances) if (['front', 'cover', 'shelf'].includes(q.group)) { const b = aabb(q.m, size.get(q.part)!); if (q.group === 'shelf' && c.spec.zones.some((z) => z.kind === 'door')) continue; rect(i.x + b.min[0], i.z + b.min[2], i.x + b.max[0], i.z + b.max[2], { fill: '#fbfbf9', stroke: INK, w: 0.1 * u }); }
+    for (const q of c.instances) if (q.group === 'front') {
+      // kapağın deseni ve camı, dışarıdan bakınca
+      const part = c.parts.find((k) => k.key === q.part)!, [w, , T] = part.size, P = (x: number, y: number): Vec2 => { const v = apply(q.m, [w - x, y, T]); return [i.x + v[0], Z(i.z + v[2])]; }, box = (x: number, y: number, a: number, b: number, fill?: string) => s.path([P(x, y), P(x + a, y), P(x + a, y + b), P(x, y + b)], { close: true, stroke: SOFT, w: 0.07 * u, ...(fill ? { fill } : {}) });
+      for (const f of part.face ?? []) if (f.kind === 'pocket') box(f.at[0], f.at[1], f.size[0], f.size[1]); else s.line(P(f.a[0], Math.max(0, f.a[1])), P(f.b[0], Math.min(part.size[1], f.b[1])), SOFT, 0.06);
+      for (const o of part.ops) if (o.kind === 'cutout') box(w - o.at[0] - o.size[0], o.at[1], o.size[0], o.size[1], '#dcebf5');
+    }
+    // arkalıkta açılan yerler, kapağın arkasında kesik çizgiyle
+    const back = c.instances.find((q) => q.id === 'arka'); if (back) for (const w of c.windows) { const a = apply(back.m, [w.x, w.z, 0]); open.push([i.x + a[0], i.z + a[2], w.w, w.h]); rect(i.x + a[0], i.z + a[2], i.x + a[0] + w.w, i.z + a[2] + w.h, { stroke: BLUE, w: 0.12 * u, dash: true }); }
     tags.push(() => s.text([i.x + i.spec.W / 2, Z(i.z + (i.spec.mount === 'base' ? i.spec.H - 1.9 * u : i.spec.H / 2)) + 0.6 * u], lab.get(i.id)!, i.spec.W < 120 ? 0.85 : 1.7, { bold: true, color: BLUE, box: '#ffffff' }));
   }
+  for (const q of posts) tags.push(() => s.text([(q.a + q.b) / 2, Z(top) + 2.2 * u], `${q.round ? 'Boru Ø' : 'Kolon '}${mm(q.b - q.a)}${q.round ? '' : ` × ${mm(q.d)}`}`, 0.9, { color: SOFT, box: '#ffffff' }));
   tags.forEach((f) => f()); const led = off === undefined ? lights(p).filter((q) => q.wall === wall) : []; for (const q of led) rect(q.x0, q.z - p.style.light, q.x1, q.z, { fill: '#fff3c9', stroke: INK, w: 0.12 * u });
   const tops = worktops(p).filter((t) => t.wall === wall && t.island === (off !== undefined) && (off === undefined || (t.y0 <= off + 1 && t.y1 > off))); for (const t of tops) rect(t.f0, t.z, t.f1, t.z + t.t, { fill: '#d8c7ab', stroke: INK, w: 0.14 * u });
   if (off === undefined) for (const q of r.utilities.filter((k) => k.wall === wall)) { s.prims.push({ k: 'dot', at: [q.x, Z(q.z)], r: 0.6 * u, fill: UTIL[q.kind] }); s.text([q.x + u, Z(q.z) + 0.35 * u], `${UTILITY_NAMES[q.kind]}: soldan ${mm(q.x)}, yerden ${mm(q.z)}`, 0.85, { align: 'left', color: UTIL[q.kind], box: '#ffffff' }); }
@@ -103,17 +121,18 @@ export function elevationPlan(p: Project, wall: Wall, off?: number, name = 'Ada'
   if (floor.length) s.chain((v) => [v, top + 2.6 * u], [...ends0, ...ends(floor)]); if (up.length) s.chain((v) => [v, -1.6 * u], [...ends0, ...ends(up)]); if (off === undefined) s.dim([X0, top + 5.6 * u], [X1, top + 5.6 * u]);
   const near = (v: number[]) => { const o: number[] = []; for (const q of [...new Set(v)].sort((a, b) => a - b)) if (!o.length || q - o.at(-1)! > 8) o.push(q); return o; }, zs = near([0, ...(off === undefined ? [r.h] : []), ...floor.filter((i) => i.spec.mount === 'base').flatMap((i) => [i.z, i.z + i.spec.H]), ...tops.map((t) => t.z + t.t), ...up.filter((i) => i.spec.space !== 'hood').flatMap((i) => [i.z, i.z + i.spec.H]), ...led.map((q) => q.z - p.style.light)]);
   s.chain((v) => [X0 - 2.2 * u, Z(v)], zs, 20); const tall = floor.filter((i) => i.spec.mount === 'tall'); if (tall.length) s.dim([X1 + 2.8 * u, Z(0)], [X1 + 2.8 * u, Z(Math.max(...tall.map((i) => i.z + i.spec.H)))]);
-  return s.done(isFree(wall) ? name : wallName(wall), [`${off === undefined ? 'Duvara' : 'Adanın önüne'} karşıdan bakış. Ölçüler soldan sağa, yerden yukarı, mm.`]);
+  return s.done(isFree(wall) ? name : wallName(wall), [`${off === undefined ? 'Duvara' : 'Adanın önüne'} karşıdan bakış. Ölçüler soldan sağa, yerden yukarı, mm.`, ...(open.length ? [`Mavi kesik çizgi arkalıkta tesisat için açılan yerdir. Soldan ve yerden sol alt köşeleri: ${open.map(([x, z, w, h]) => `${mm(x!)} / ${mm(z!)} (${mm(w!)} × ${mm(h!)})`).join(', ')}.`] : []), ...(wet.length ? [`Tezgâh arası, ${splashOf(p.style.splash!).name}, soldan sağa: ${wet.map((q) => `${mm(q.x1 - q.x0)} × ${mm(q.z1 - q.z0)}`).join(', ')}. Toplam ${(Math.round(splashArea(wet) * 100) / 100).toString().replace('.', ',')} m².`] : [])]);
 }
 
 /** Tezgâhçıya verilecek ölçülü tezgâh */
 export function worktopPlan(t: Top, name: string): Plan {
   const o = Math.min(t.x0, t.f0), L = Math.max(t.x1, t.f1) - o, D = t.y1 - t.y0, u = Math.max(L, D * 2.6) / 62, s = new Sheet(u), slant = Math.abs(t.x0 - t.f0) > 1 || Math.abs(t.x1 - t.f1) > 1, sh = t.x0 - o; s.path([[t.x0 - o, 0], [t.x1 - o, 0], [t.f1 - o, D], [t.f0 - o, D]], { close: true, fill: '#f1ece2', stroke: INK, w: 0.22 * u });
   for (const q of t.cuts) { const c = { ...q, x: q.x + sh }, w = Math.min(560, c.W - 60) / 2, y0 = Math.max(60, D - 560), y1 = D - 90; s.rect(c.x - w, y0, c.x + w, y1, { fill: '#ffffff', stroke: SOFT, w: 0.12 * u, dash: true }); s.line([c.x, -1.2 * u], [c.x, D + u], BLUE, 0.1, true); s.text([c.x, (y0 + y1) / 2 + 0.4 * u], c.kind === 'sink' ? 'Evye' : 'Ocak', 1.2, { bold: true }); }
+  for (const c of t.columns) { const a = c.x0 + sh, b = c.x1 + sh; s.rect(a, c.y0, b, c.y1, { fill: '#e3e5e9', stroke: '#c4281c', w: 0.16 * u }); s.text([(a + b) / 2, c.y1 + 1.5 * u], `${c.round ? 'Boru' : 'Kolon'}: soldan ${mm(c.x0)}, ${mm(b - a)} × ${mm(c.y1)}`, 0.95, { color: '#c4281c', box: '#ffffff' }); }
   const cuts = [...t.cuts].sort((a, b) => a.x - b.x); cuts.forEach((c, i) => s.dim([sh, D + (2.6 + i * 2.6) * u], [sh + c.x, D + (2.6 + i * 2.6) * u], mm(c.x), BLUE));
   const low = D + (2.6 + cuts.length * 2.6) * u; s.dim([t.f0 - o, low], [t.f1 - o, low]); if (slant) s.dim([t.x0 - o, -2.6 * u], [t.x1 - o, -2.6 * u]); s.dim([-1.8 * u, 0], [-1.8 * u, D]);
   for (const [on, x, f, right] of [[t.joint.left, t.x0 - o, t.f0 - o, false], [t.joint.right, t.x1 - o, t.f1 - o, true]] as const) if (on) { s.line([x, 0], [f, D], '#c4281c', 0.5); s.text([(right ? Math.min(x, f) - 0.8 * u : Math.max(x, f) + 0.8 * u), 1.6 * u], 'Köşe birleşimi', 0.95, { color: '#c4281c', align: right ? 'right' : 'left' }); }
-  return s.done(`${name}: ${mm(L)} × ${mm(D)} × ${mm(t.t)} mm`, [t.island ? 'Alt kenar dolap önüdür; iki uzun kenar da görünür.' : 'Üst kenar duvara, alt kenar odaya bakar.', ...(t.cuts.length ? ['Mavi ölçü, cihazın merkezini sol arka uçtan verir. Kesik çizgi temsilidir: deliği cihazın kendi şablonuna göre açtır.'] : []), ...(slant ? ['Eğik uç, duvar açısına göre kesilir. Tezgâhçı kesmeden önce köşenin açısını yerinde ölçsün.'] : []), ...(L > 4100 ? ['4100 mm’den uzun: tek parça levha bulunmayabilir, ek yerini tezgâhçıyla kararlaştır.'] : [])]);
+  return s.done(`${name}: ${mm(L)} × ${mm(D)} × ${mm(t.t)} mm`, [t.island ? 'Alt kenar dolap önüdür; iki uzun kenar da görünür.' : 'Üst kenar duvara, alt kenar odaya bakar.', ...(t.cuts.length ? ['Mavi ölçü, cihazın merkezini sol arka uçtan verir. Kesik çizgi temsilidir: deliği cihazın kendi şablonuna göre açtır.'] : []), ...(t.columns.length ? ['Kırmızı alan tezgâhın içinden geçen kolon ya da borudur. Yerinde ölçüp her yandan 3 mm pay bırakarak kestir, arasını silikonla kapat.'] : []), ...(slant ? ['Eğik uç, duvar açısına göre kesilir. Tezgâhçı kesmeden önce köşenin açısını yerinde ölçsün.'] : []), ...(L > 4100 ? ['4100 mm’den uzun: tek parça levha bulunmayabilir, ek yerini tezgâhçıyla kararlaştır.'] : [])]);
 }
 /** Kurulum için gereken bütün 2B çizimler */
 export function layoutPlans(p: Project): { views: Plan[]; tops: Plan[] } {

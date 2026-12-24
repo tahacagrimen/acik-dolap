@@ -4,7 +4,8 @@ import { apply, screwAxis, type Vec3 } from '@acik-dolap/engine';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NeutralToneMapping } from 'three';
 import { Guide } from './Guide.tsx';
-import { Dots, Lights, ORANGE, colorOf, headOf, mat4, useFit, useParts, type PartGeo, type Shown } from './parts.tsx';
+import { Walk } from './walk.ts';
+import { Dots, Lights, ORANGE, Pane, colorOf, headOf, mat4, useFit, useParts, type PartGeo, type Shown } from './parts.tsx';
 
 const Fit = ({ r }: { r: number }) => { useFit(r, 0); return null; };
 const mul3 = (v: Vec3, q: number): Vec3 => [v[0] * q, v[1] * q, v[2] * q], sum = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -15,9 +16,9 @@ function Pieces({ d, geo }: { d: Shown; geo: PartGeo }) {
   const screws = useMemo(() => c.screws.map((s) => ({ s, at: sum(mul3(move.get(s.host)!, e), mul3(screwAxis(s.m), Math.min(1, e * 3) * 38)) })), [c, move, e]), dots = useMemo(() => screws.map(({ s, at }) => sum(headOf(s.m), at)), [screws]);
   return (
     <div className="parcalar">
-      <div className="sahne"><Canvas dpr={[1, 2]} frameloop="demand" gl={{ toneMapping: NeutralToneMapping }} camera={{ fov: 36, near: 0.02, far: 60 }}><Fit r={(Math.hypot(W, D, H) / 2000) * (single ? 1.05 : 1.45)} /><color attach="background" args={['#e7eaee']} /><Lights /><OrbitControls makeDefault enableDamping={false} minDistance={0.2} maxDistance={12} />
+      <div className="sahne"><Canvas dpr={[1, 2]} frameloop="demand" gl={{ toneMapping: NeutralToneMapping }} camera={{ fov: 36, near: 0.02, far: 60 }}><Fit r={(Math.hypot(W, D, H) / 2000) * (single ? 1.05 : 1.45)} /><color attach="background" args={['#e7eaee']} /><Lights /><OrbitControls makeDefault enableDamping={false} minDistance={0.2} maxDistance={12} /><Walk r={Math.hypot(W, D, H) / 2000} />
         <group rotation={[-Math.PI / 2, 0, 0]} scale={0.001}><group position={[-W / 2, -D / 2, -H / 2]}>
-          {c.instances.filter((i) => fronts || (i.group !== 'front' && i.group !== 'cover')).map((i) => { const p = geo.parts.get(i.part)!; return <group key={i.id} matrixAutoUpdate={false} matrix={mat4(i.m, mul3(move.get(i.id)!, e))}><mesh geometry={p.g}><meshStandardMaterial color={colorOf(d, p.front)} roughness={0.7} /></mesh><lineSegments geometry={p.l}><lineBasicMaterial color="#2a2f37" /></lineSegments></group>; })}
+          {c.instances.filter((i) => fronts || (i.group !== 'front' && i.group !== 'cover')).map((i) => { const p = geo.parts.get(i.part)!; return <group key={i.id} matrixAutoUpdate={false} matrix={mat4(i.m, mul3(move.get(i.id)!, e))}><mesh geometry={p.g}><meshStandardMaterial color={colorOf(d, p.front)} roughness={0.7} /></mesh><lineSegments geometry={p.l}><lineBasicMaterial color="#2a2f37" /></lineSegments><Pane geo={geo} id={i.id} /></group>; })}
           {screws.map(({ s, at }) => <mesh key={s.id} geometry={geo.screw} matrixAutoUpdate={false} matrix={mat4(s.m, at)}><meshStandardMaterial color={ORANGE} roughness={0.4} /></mesh>)}{dots.length > 0 && <Dots at={dots} size={6} />}
         </group></group></Canvas></div>
       <footer>{!single && <><label className="kaydir">Ayır<input type="range" min={0} max={1} step={0.01} value={e} onChange={(v) => setE(Number(v.target.value))} /></label><label className="onay"><input type="checkbox" checked={fronts} onChange={(v) => setFronts(v.target.checked)} />Kapakları ve görünen panelleri göster</label></>}<p>{c.instances.length} parça{c.screws.length ? `, ${c.screws.length} vida. Turuncu noktalar 4×30 vidaların yeridir.` : '.'}</p></footer>

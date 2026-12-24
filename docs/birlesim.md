@@ -31,6 +31,7 @@ Görünen yan panel birleşime karışmaz: hazır gövdeye dışarıdan dayanır
 - **Yanlış takmaya karşı:** yuvalar önde farklı yerde biter; alt ve üst panel yer değiştirirse oturmaz.
 - **Dayanıklı kesim:** ince dil, blok ya da küçük köşe yok. Bütün işlemler düz çizgi.
 - **Temiz dış yüz:** birleşimin delik ve kanalları dışarıdan görünmez.
+- **Tesisat birleşimi zayıflatmaz:** arkalıktaki su, priz ve gaz açıklığı vida kanallarına 60 mm'den fazla yaklaşmaz. Kolonun önündeki sığ gövde de aynı yuva ve aynı vidayla kurulur.
 
 ## Malzeme
 
@@ -43,6 +44,8 @@ Görünen yan panel birleşime karışmaz: hazır gövdeye dışarıdan dayanır
 Yuva genişliği = ölçülen kalınlık + 0,3 mm. Bu yüzden levhayı kumpasla ölçüp değeri uygulamaya gir. Geometri 17–18,6 mm aralığında denetlendi.
 
 Asıl levhadan önce `deneme-kosesi` dosyalarını kes: bir yan, bir taban ve bir arkadan oluşan küçük köşe, yuvanın sıkılığını ve vidanın oturuşunu gösterir.
+
+Yuva dar ya da bol çıktıysa nedeni çoğu zaman frezenin çapıdır: 9,5 mm'ye bilenmiş freze 18,3 mm yerine 17,8 mm yuva açar ve panel girmez. Yuvanın genişliğini ölçüp Üretim ekranındaki **Freze çapı ve deneme sonucu** bölümüne yaz; G-code düzelir. Derinlik 3 mm değilse sorun Z sıfırındadır.
 
 ## Hesabın durumu
 

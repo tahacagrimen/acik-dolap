@@ -1,12 +1,13 @@
 import { COVER_MIN, DEFAULT_MATERIAL, buildCabinet, limitsOf, moduleDef, type Cabinet, type CabinetSpec, type Material, type ModuleType, type Vec2 } from '@acik-dolap/engine';
-import { FRONT_DEPTH, WALL_Z, at, angleOf, block, bounds, clip, columnBlock, corner, fits, freeWall, hasHob, hasPlinth, hasTop, itemBlock, line, nearWalls, next, openSpans, overlap, prev, range, square, swing, toWall, wallLength, walls, type Block, type Item, type Project, type Room, type Wall } from './room.ts';
+import { FRONT_DEPTH, UTILITY_NAMES, WALL_Z, at, angleOf, block, bounds, clip, columnBlock, corner, fits, freeWall, hasHob, hasPlinth, hasTop, inside, itemBlock, line, nearWalls, next, openSpans, overlap, prev, range, square, swing, toWall, wallLength, walls, type Block, type Item, type Project, type Room, type Wall } from './room.ts';
+import { specOf, yieldTo } from './fit.ts';
 
 export const material = (p: Pick<Project, 'style'>): Material => { const s = p.style; return { ...DEFAULT_MATERIAL, t: s.t, tFront: s.tFront, handle: s.handle, leg: s.leg, fit: s.fit }; };
 /** hint: üretime engel değildir, düzeltme önerisidir */
 export interface Problem { level: 'error' | 'warn' | 'hint'; item?: string; text: string; /** layout: yerleşimle ilgili, tasarım ekranında gösterilir. part: üretimden önce bilinmesi gereken */ from: 'layout' | 'part' }
 function obstacles(r: Room): { b: Block; text: string }[] {
   // kapı önünde 60 cm, pencere önünde yalnız pencereyi kapatan dolap engellenir
-  return [...r.columns.map((c) => ({ b: columnBlock(c, r.h), text: 'Kolonla çakışıyor.' })), ...r.openings.map((q) => ({ b: block(r, q.wall, q.x, q.x + q.w, 0, q.kind === 'door' ? 600 : 200, q.sill, q.sill + q.h), text: q.kind === 'door' ? 'Kapının önünü kapatıyor.' : 'Pencerenin önünü kapatıyor.' }))];
+  return r.openings.map((q) => ({ b: block(r, q.wall, q.x, q.x + q.w, 0, q.kind === 'door' ? 600 : 200, q.sill, q.sill + q.h), text: q.kind === 'door' ? 'Kapının önünü kapatıyor.' : 'Pencerenin önünü kapatıyor.' }));
 }
 const base = (r: Room, i: Item): Vec2[] => { const o = i.off ?? 0; return [at(r, i.wall, i.x, o), at(r, i.wall, i.x + i.spec.W, o), at(r, i.wall, i.x + i.spec.W, o + i.spec.D), at(r, i.wall, i.x, o + i.spec.D)]; };
 const inRoom = (r: Room, i: Item) => (i.off !== undefined || (i.x >= -0.5 && i.x + i.spec.W <= wallLength(r, i.wall) + 0.5)) && fits(r, base(r, i));
@@ -16,6 +17,8 @@ export function itemProblems(p: Project, i: Item): string[] {
   if (b.z1 > p.room.h) o.push('Tavana sığmıyor.');
   if (i.off !== undefined && i.spec.mount !== 'base') o.push('Duvardan ayrı yalnız alt dolap durabilir.');
   for (const q of obstacles(p.room)) if (overlap(b, q.b)) o.push(q.text);
+  // kolon engel değildir: yer varsa dolabın gövdesi kolonun önünde biter
+  const y = p.room.columns.length ? yieldTo(p.room, i).why : undefined; if (y) o.push(y);
   if (p.items.some((k) => k.id !== i.id && overlap(b, itemBlock(p, k)))) o.push('Başka bir dolapla çakışıyor.');
   return [...new Set(o)];
 }
@@ -95,7 +98,7 @@ export function firstFree(p: Project, type: ModuleType, id = uid()): Item | unde
   const spec = moduleDef(type).create();
   if (type === 'hood') for (const k of p.items.filter((q) => hasHob(q.spec) && q.off === undefined)) { const i: Item = { id, wall: k.wall, x: Math.max(0, k.x + (k.spec.W - spec.W) / 2), z: k.z + k.spec.H + p.style.top + HOOD_GAP, spec }; if (!itemProblems(p, i).length) return i; }
   if (type === 'filler') { const q = gaps(p)[0]; if (q) return fillerFor(q, id); }
-  let spare: Item | undefined; for (const wall of [...new Set([0, 1, prev(p.room, 0), ...walls(p.room)])]) for (let x = 0; x <= wallLength(p.room, wall) - spec.W; x += 10) { const i = orient(p.room, { id, wall, x, z: mountZ(spec, p.style), spec: structuredClone(spec) }); if (itemProblems(p, i).length) continue; if (opens(p, i)) return i; spare ??= i; }
+  let spare: Item | undefined; for (const wall of [...new Set([0, 1, prev(p.room, 0), ...walls(p.room)])]) for (let x = 0; x <= wallLength(p.room, wall) - spec.W; x += 10) { const i = orient(p.room, { id, wall, x, z: mountZ(spec, p.style), spec: structuredClone(spec) }); if (itemProblems(p, i).length) continue; if (opens(p, i) && !yieldTo(p.room, i).setback) return i; spare ??= i; }
   return spare;
 }
 /** Dolabın ve komşularının kapağı açılabiliyor mu: önlerinde en az 600 mm boş */
@@ -108,6 +111,8 @@ export function cabinetOf(p: Pick<Project, 'style'>, spec: CabinetSpec): Cabinet
   if (!c) { c = buildCabinet(spec, m); if (cache.size > 400) cache.clear(); cache.set(k, c); }
   return c;
 }
+/** Odadaki dolabın üretilecek hali: tesisat açıklıkları, kolon payı ve kapak modeli dahil */
+export const cabinetIn = (p: Pick<Project, 'room' | 'items' | 'style'>, i: Item, painted?: Set<string>): Cabinet => cabinetOf(p, specOf(p, i, painted));
 
 /** Ocağın üstünde davlumbaz ve dolap için en az boşluk; cihaz kılavuzu daha fazlasını isteyebilir */
 export const HOOD_GAP = 650, HOB_CABINET_GAP = 760, AISLE = 900, SPLASH = 450;
@@ -120,7 +125,9 @@ export function problems(p: Project): Problem[] {
   const o: Problem[] = [], label = labels(p), add = (level: Problem['level'], i: Item, t: string, from: Problem['from'] = 'layout') => o.push({ level, item: i.id, text: `${label.get(i.id)}: ${t}`, from }), mm = (v: number) => `${Math.round(v)} mm`;
   for (const i of p.items) {
     for (const t of itemProblems(p, i)) add('error', i, t);
-    for (const q of cabinetOf(p, i.spec).notices) if (q.level !== 'info') add(q.level, i, q.text, 'part');
+    for (const q of cabinetIn(p, i).notices) if (q.level !== 'info') add(q.level, i, q.text, q.code.startsWith('pass') ? 'layout' : 'part');
+    // köşedeki dolabın yan paneli komşu duvardaki tesisatı örter; vidaların geçtiği bu panelde yer açılmaz
+    if (!i.spec.space && i.off === undefined) { const b = itemBlock(p, i); for (const u of p.room.utilities) if (u.cut !== false && u.wall !== i.wall && u.z > b.z0 && u.z < b.z1 && inside(b.p, at(p.room, u.wall, u.x, 15))) add('warn', i, `${UTILITY_NAMES[u.kind]} bu dolabın yan panelinin arkasında kalıyor, orada yer açılamaz. Dolabı ya da tesisatı kaydır.`); }
   }
   const near = (i: Item, kind: string) => !p.room.utilities.some((u) => u.kind === kind) || p.room.utilities.some((u) => u.kind === kind && u.wall === i.wall && u.x > i.x - 300 && u.x < i.x + i.spec.W + 300);
   const above = (i: Item) => p.items.filter((k) => k.spec.mount === 'wall' && k.wall === i.wall && k.x < i.x + i.spec.W - 5 && k.x + k.spec.W > i.x + 5);
@@ -186,14 +193,15 @@ function meetCorners(p: Project, all: Run[], reach: (r: Run) => number, trim: bo
 export const OVERHANG = 40, PLINTH_BACK = 50;
 export interface TopCut { kind: 'sink' | 'hob'; /** tezgâhın sol arka ucundan merkeze */ x: number; item: string; W: number }
 /** Tek parça tezgâh: y0–y1 duvardan uzaklık, z alt yüzün yerden yüksekliği. f0, f1 ön kenarın uçları */
-export interface Top { wall: Wall; x0: number; x1: number; f0: number; f1: number; y0: number; y1: number; z: number; t: number; cuts: TopCut[]; island: boolean; /** uçlardaki köşe birleşimi */ joint: { left: boolean; right: boolean } }
+export interface Top { /** tezgâhın içinden geçen kolonlar; tezgâhın sol arka ucundan */ columns: { x0: number; x1: number; y0: number; y1: number; round: boolean }[]; wall: Wall; x0: number; x1: number; f0: number; f1: number; y0: number; y1: number; z: number; t: number; cuts: TopCut[]; island: boolean; /** uçlardaki köşe birleşimi */ joint: { left: boolean; right: boolean } }
 export function worktops(p: Project): Top[] {
   const all = runs(p, hasTop), isles = all.filter((r) => r.off !== undefined);
   return meetCorners(p, all, (r) => r.D + OVERHANG, false).map((r) => {
     // adanın arkası bir dolaba ya da duvara dayanıyorsa arka taşma yapılmaz
     const rear = r.off === undefined || isles.some((q) => q.wall === freeWall(r.wall - 1000 + 180) && Math.abs(q.off! + r.off!) < OVERHANG && -q.x1 < r.x1 && -q.x0 > r.x0) ? 0 : Math.min(OVERHANG, clearance({ ...p, items: [] }, r.wall, 1, -1, r.off, r.x0 + 5, r.x1 - 5, 0, 1000));
     const cuts = r.items.flatMap((i): TopCut[] => { const c = { x: i.x + i.spec.W / 2 - r.x0, item: i.id, W: i.spec.W }; return [...(i.spec.type === 'sink' ? [{ kind: 'sink' as const, ...c }] : []), ...(i.spec.hob ? [{ kind: 'hob' as const, ...c }] : [])]; }), off = r.off ?? 0;
-    return { wall: r.wall, x0: r.x0, x1: r.x1, f0: r.f0, f1: r.f1, y0: off - rear, y1: off + r.D + OVERHANG, z: r.items[0]!.z + r.H, t: p.style.top, cuts, island: r.off !== undefined, joint: r.meets };
+    const y0 = off - rear, y1 = off + r.D + OVERHANG, columns = p.room.columns.flatMap((c) => { const q = clip(clip(columnBlock(c, 1).p.map((v) => toWall(p.room, r.wall, v)), 0, r.x0, r.x1), 1, y0, y1); if (q.length < 3) return []; const [a, b] = range(q, 0), [d, e] = range(q, 1); return b - a < 1 || e - d < 1 ? [] : [{ x0: a - r.x0, x1: b - r.x0, y0: d - y0, y1: e - y0, round: !!c.round }]; });
+    return { columns, wall: r.wall, x0: r.x0, x1: r.x1, f0: r.f0, f1: r.f1, y0: off - rear, y1: off + r.D + OVERHANG, z: r.items[0]!.z + r.H, t: p.style.top, cuts, island: r.off !== undefined, joint: r.meets };
   });
 }
 export const plinthRuns = (p: Project) => meetCorners(p, runs(p, hasPlinth, 'plinth'), (r) => r.D - PLINTH_BACK, true).filter((r) => r.f1 - r.f0 > 20);
@@ -243,7 +251,7 @@ export function finishUp(p: Project): Project {
   let q: Project = { ...p, items: p.items.map((i) => i) };
   for (const g of gaps(q)) { const f = fillerFor(g); if (!itemProblems(q, f).length) q = { ...q, items: [...q.items, f] }; }
   for (const { id } of q.items) for (const side of exposed(q, q.items.find((i) => i.id === id)!)) {
-    const i = q.items.find((k) => k.id === id)!, c = withCover(q, i, side, true); if (!c || cabinetOf(q, c.spec).notices.some((x) => x.level === 'error')) continue;
+    const i = q.items.find((k) => k.id === id)!, c = withCover(q, i, side, true); if (!c || cabinetIn(q, c).notices.some((x) => x.level === 'error')) continue;
     q = { ...q, items: q.items.map((k) => (k.id === id ? c : k)) };
   }
   return q;

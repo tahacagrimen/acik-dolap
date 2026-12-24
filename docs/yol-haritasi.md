@@ -20,6 +20,11 @@
 - [x] Üst dolap altına LED çıtası
 - [x] Üst dolaplara ya da tek dolaba ayrı kapak rengi
 - [x] Birden çok dolabı birlikte seçip taşıma, eşitleme, boyama
+- [x] Tezgâh arası kaplaması
+- [x] Kapak modelleri: düz, çerçeveli, çizgili, lambri, camlı
+- [x] Su, gider, priz ve gaz için arkalıkta hazır açıklık; kolon ve borunun önünde sığ gövde
+- [ ] Borunun önüne üst dolap: gövdeyi borunun iki yanında duvara değdirme
+- [ ] Alt ve yan panelden geçen boru için açıklık
 - [ ] Eğimli tavan
 
 ## Üretim
@@ -29,7 +34,9 @@
 - [x] Artan parçaları sonraki işte kullanma
 - [x] Levha sayısını azaltan sıkı yerleştirme
 - [x] Adım adım 3D kurulum ve onu açan etiket QR'ı
-- [ ] Çerçeveli kapak (dış yüz işleneceği için ayrı akış ister)
+- [x] Frezenin gerçek çapına göre G-code, deneme köşesinden ölçüp düzeltme
+- [x] CNC atölyesine gönderilecek paket
+- [x] Desenli kapaklar için ikinci yüz programı
 
 ## Ortak kullanım
 

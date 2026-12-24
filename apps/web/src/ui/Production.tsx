@@ -1,5 +1,6 @@
 import type { CamOptions, Cutter, Dialect, ShopRow, Single, Table } from '@acik-dolap/exporters';
-import { CAM_PRESETS, DEFAULT_CAM, SINGLES, camOptions, shopTotal } from '@acik-dolap/exporters/ayar';
+import { JOINT } from '@acik-dolap/engine';
+import { CAM_PRESETS, DEFAULT_CAM, DIA, SINGLES, camOptions, readTrial, shopTotal } from '@acik-dolap/exporters/ayar';
 import { DEFAULT_SHEET, type SheetSize } from '@acik-dolap/nesting';
 import { PANELS, finish, labels, layoutPlans, planSvg, type Offcut } from '@acik-dolap/planner';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -28,7 +29,7 @@ function Shop({ rows }: { rows: ShopRow[] }) {
   );
 }
 const TOOLS = [['t10', 'Ø10 freze'], ['t4', 'Ø4 freze'], ['t3', 'Ø3 matkap']] as const;
-function Cam({ cam, onChange }: { cam: CamOptions; onChange: (c: CamOptions) => void }) {
+function Cam({ cam, t, onChange }: { cam: CamOptions; t: number; onChange: (c: CamOptions) => void }) {
   const put = (c: Partial<CamOptions>) => onChange(camOptions({ ...cam, ...c })), tool = (k: 't10' | 't4' | 't3', c: Partial<Cutter>) => put({ [k]: { ...cam[k], ...c } }), key = (c: CamOptions) => JSON.stringify([c.t10, c.t4, c.t3]), preset = CAM_PRESETS.find((q) => key(q.cam) === key(cam));
   return (
     <section><h2>CNC</h2><Segment label="G-code" value={cam.dialect} options={[['grbl', 'GRBL'], ['mach3', 'Mach3, LinuxCNC']] as [Dialect, string][]} onChange={(dialect) => put({ dialect })} />
@@ -37,7 +38,24 @@ function Cam({ cam, onChange }: { cam: CamOptions; onChange: (c: CamOptions) => 
         {TOOLS.map(([k, n]) => <fieldset key={k} className="takim"><legend>{n}</legend><div className="ikil">{k !== 't3' && <Num label="İlerleme" value={cam[k].feed} min={50} max={30000} step={100} unit="mm/dk" onChange={(feed) => tool(k, { feed })} />}<Num label="Dalma" value={cam[k].plunge} min={20} max={10000} step={50} unit="mm/dk" onChange={(plunge) => tool(k, { plunge })} /><Num label="Geçiş derinliği" value={cam[k].step} min={0.5} max={k === 't10' ? 20 : k === 't4' ? 11 : 14} step={0.5} digits={1} onChange={(step) => tool(k, { step })} /><Num label="Devir" value={cam[k].rpm} min={1000} max={60000} step={500} unit="dev/dk" onChange={(rpm) => tool(k, { rpm })} /></div></fieldset>)}
         <div className="ikil"><Num label="Güvenli yükseklik" value={cam.safe} min={5} max={80} step={1} onChange={(safe) => put({ safe })} /><Num label="Tablaya giriş" value={cam.through} min={0} max={2} step={0.1} digits={1} onChange={(through) => put({ through })} /></div>
         <label className="onay"><input type="checkbox" checked={cam.tabs} onChange={(e) => put({ tabs: e.target.checked })} />Parçaları köprüyle levhada tut</label><p className="not">Bunlar başlangıç değeridir. Takımının ve makinenin önerdiği değer önceliklidir.</p></details>
+      <Fit cam={cam} t={t} onChange={onChange} />
       <p className="not">Üç takım yeter: Ø10 ve Ø4 parmak freze, Ø3 matkap. Başka makine için DXF dosyalarını kullan.</p></section>
+  );
+}
+/** Frezenin gerçek çapı: ya kumpasla ölçülür ya da kesilmiş deneme köşesindeki yuvadan bulunur */
+function Fit({ cam, t, onChange }: { cam: CamOptions; t: number; onChange: (c: CamOptions) => void }) {
+  const want = Math.round((t + JOINT.clearance) * 100) / 100, [w, setW] = useState(want), [z, setZ] = useState<number>(JOINT.groove), q = readTrial(cam, t, w, z), off = Math.abs(w - want) > 0.04, deep = Math.abs(q.deep) > 0.15;
+  useEffect(() => setW(want), [want, cam.dia10]);
+  const put = (c: Partial<CamOptions>) => onChange(camOptions({ ...cam, ...c }));
+  return (
+    <details className="satir"><summary><b>Freze çapı ve deneme sonucu</b><span>Ø{tr(cam.dia10)} ve Ø{tr(cam.dia4)}</span></summary>
+      <div className="ikil"><Num label="Ø10 frezenin çapı" value={cam.dia10} min={DIA.dia10[0]} max={DIA.dia10[1]} step={0.05} digits={2} onChange={(dia10) => put({ dia10 })} /><Num label="Ø4 frezenin çapı" value={cam.dia4} min={DIA.dia4[0]} max={DIA.dia4[1]} step={0.05} digits={2} onChange={(dia4) => put({ dia4 })} /></div>
+      <p className="not">Bilenmiş freze ince kalır, yuva dar açılır ve panel girmez. Çapı kumpasla ölçüp yaz, G-code ona göre düzelir. 8 mm ve 3 mm frezeye kadar kullanabilirsin.</p>
+      <fieldset className="takim"><legend>Deneme köşesini kestiysen</legend><p className="not">Yan parçadaki uzun yuvayı ölç. Genişliği {tr(want)} mm, derinliği {tr(JOINT.groove)} mm olmalı.</p>
+        <div className="ikil"><Num label="Yuvanın genişliği" value={w} min={10} max={25} step={0.05} digits={2} onChange={setW} /><Num label="Yuvanın derinliği" value={z} min={0} max={12} step={0.1} digits={1} onChange={setZ} /></div>
+        {off && (q.ok ? <div className="kutucuk oneri"><b>{q.play < 0.1 ? 'Panel bu yuvaya girmez' : w < want ? 'Yuva dar' : 'Yuva bol'}</b><p>Ø10 frezen aslında {tr(q.dia10)} mm kesiyor.</p><button onClick={() => { put({ dia10: q.dia10 }); useStore.getState().say(`G-code ${tr(q.dia10)} mm frezeye göre hazırlanacak. Deneme köşesini bir kez daha kes.`); }}>{tr(q.dia10)} mm’ye göre düzelt</button></div> : <div className="kutucuk error"><b>Bu fark frezeden değil</b><p>Ölçüyü bir daha al. Aynı çıkarsa makinenin adım ayarına ve levha kalınlığına bak.</p></div>)}
+        {deep && <div className="kutucuk oneri"><b>{q.deep > 0 ? `Takım ${tr(q.deep)} mm fazla derine iniyor` : `Takım ${tr(-q.deep)} mm sığ kalıyor`}</b><p>Z sıfırını levhanın üst yüzünden yeniden al. Levha tablaya tam oturmalı.</p></div>}
+      </fieldset></details>
   );
 }
 const OWN = 'acik-dolap:artan', num = (v: unknown, a: number, b: number) => typeof v === 'number' && v >= a && v <= b;
@@ -80,7 +98,7 @@ export function Production() {
   const lab = useMemo(() => [...labels(project)].map(([id, l]) => ({ id, l })).sort((a, b) => Number(b.l[0] === 'D') - Number(a.l[0] === 'D') || a.l.localeCompare(b.l, 'tr', { numeric: true })).filter(({ id }) => { const i = project.items.find((k) => k.id === id)!.spec; return !i.space || i.space === 'filler' || !!i.panel; }), [design]);
   const plans = useMemo(() => { const p = layoutPlans(project); return [...p.views, ...p.tops].map((v) => ({ t: v.title, notes: v.notes, svg: planSvg(v) })); }, [design]);
   const errors = [...(s?.problems.filter((p) => p.level === 'error').map((p) => p.text) ?? []), ...(s?.stocks.flatMap((q) => q.unplaced.map((u) => `${u} bu levhaya sığmıyor.`)) ?? [])], hints = s?.problems.some((p) => p.level === 'hint') && !picked;
-  const warns = [...(s?.problems.filter((p) => p.level === 'warn') ?? []).reduce((m, p) => { const q = /^([DCK]\d+): (.*)$/s.exec(p.text), k = q ? q[2]! : p.text; return m.set(k, [...(m.get(k) ?? []), ...(q ? [q[1]!] : [])]); }, new Map<string, string[]>())].map(([t, d]) => (d.length ? `${d.join(', ')}: ${t}` : t));
+  const warns = [...(s?.problems.filter((p) => p.level === 'warn') ?? []).reduce((m, p) => { const q = /^([DCK]\d+): (.*)$/s.exec(p.text), k = q ? q[2]! : p.text; return m.set(k, [...(m.get(k) ?? []), ...(q ? [q[1]!] : [])]); }, new Map<string, string[]>())].map(([t, d]) => (d.length ? `${d.sort((x, y) => x.localeCompare(y, 'tr', { numeric: true })).join(', ')}: ${t}` : t));
   const sheets = s?.stocks.reduce((a, q) => a + q.sheets.filter((z) => !z.own).length, 0) ?? 0, empty = !project.items.length || picked?.length === 0, stop = !s || !!step || errors.length > 0 || empty, time = s ? Math.round(s.minutes) : 0;
   return (
     <main className="uretim">
@@ -93,10 +111,13 @@ export function Production() {
         {hints && !errors.length && <div className="kutucuk oneri"><b>Kapatılmamış boşluk ya da açık yan var</b><p>Dolgu parçası ve görünen panel eklemeden de üretebilirsin.</p><button onClick={() => useStore.getState().complete()}>Şimdi tamamla</button></div>}
         <button className="indir" disabled={stop} onClick={() => run({ kind: 'paket' })}>{step ? `${step}…` : 'Hepsini indir (ZIP)'}</button>
         <p className="not">{!project.items.length ? 'Henüz dolap yok. Tasarıma dönüp en az bir dolap ekle.' : empty ? 'Listeden en az bir dolap seç.' : 'DXF, SVG, G-code, CSV, Excel, PDF çizimler, montaj kılavuzu, etiketler, 3D model ve deneme köşesi.'}</p>
-        <details className="satir"><summary><b>Tek tek indir</b></summary><div className="tekil">{(Object.entries(SINGLES) as [Single, string][]).map(([k, t]) => <button key={k} className="yalin" disabled={k === 'deneme' ? !!step : stop} onClick={() => run({ kind: 'dosya', file: k })}>{t}</button>)}</div></details>
+        <details className="satir"><summary><b>CNC’n yok mu?</b><span>Atölye paketi</span></summary>
+          <p className="not">İçinde çizimler, kesim ve bant listesi, deneme köşesi ve atölyenin okuyacağı bir not var. Fiyatların ve oda planın girmez.</p><button className="genis" disabled={stop} onClick={() => run({ kind: 'dosya', file: 'atolye' })}>Atölye paketini indir (ZIP)</button>
+          <p className="not">Atölyeye şunları sor:</p><ul className="sorular"><li>{tr(project.style.t)} mm levhada kanal ve kör delik açıyor mu?</li><li>Ø10 ve Ø4 frezesi, Ø3 matkabı var mı?</li><li>{sheet.w} × {sheet.h} mm levhayı kendisi mi alıyor?</li><li>Kenar bandını da çekiyor mu?</li><li>Önce deneme köşesini keser mi?</li></ul></details>
+        <details className="satir"><summary><b>Tek tek indir</b></summary><div className="tekil">{(Object.entries(SINGLES) as [Single, string][]).filter(([k]) => k !== 'atolye').map(([k, t]) => <button key={k} className="yalin" disabled={k === 'deneme' ? !!step : stop} onClick={() => run({ kind: 'dosya', file: k })}>{t}</button>)}</div></details>
         <section><h2>Ne üretilecek?</h2><Segment label="Kapsam" value={picked ? 'sec' : 'hep'} options={[['hep', 'Bütün mutfak'], ['sec', 'Seçtiklerim']] as const} onChange={(v) => setPicked(v === 'sec' ? lab.slice(0, 1).map((q) => q.id) : undefined)} />{picked && <><div className="cipler">{lab.map(({ id, l }) => <button key={id} aria-pressed={picked.includes(id)} onClick={() => setPicked(picked.includes(id) ? picked.filter((q) => q !== id) : [...picked, id])}>{l}</button>)}</div><p className="not">Tek dolapla başlamak ya da sonradan dolap eklemek için. Baza ve tezgâh bu listeye girmez.</p></>}</section>
         <section><h2>Levha</h2><div className="ikil"><Num label="Boy" value={sheet.w} min={600} max={6000} onChange={(v) => setSheet({ ...sheet, w: v })} /><Num label="En" value={sheet.h} min={400} max={3000} onChange={(v) => setSheet({ ...sheet, h: v })} /><Num label="Parça arası" value={sheet.gap} min={12} max={40} step={1} onChange={(v) => setSheet({ ...sheet, gap: v })} /><Num label="Kenar payı" value={sheet.trim} min={10} max={50} step={1} onChange={(v) => setSheet({ ...sheet, trim: v })} /></div><Own own={own} stocks={s?.stocks ?? []} onChange={(v) => { setOwn(v); writeJson(OWN, v); }} /></section>
-        <Cam cam={cam} onChange={setCam} />
+        <Cam cam={cam} t={project.style.t} onChange={setCam} />
         <div className="kutucuk"><b>Kesmeden önce</b><ul><li>G-code gerçek makinede denenmedi. Önce havada çalıştır, sonra deneme köşesini kes.</li><li>Ray ve menteşe deliklerini kendi aksesuarınla karşılaştır.</li>{warns.map((x) => <li key={x}>{x}</li>)}</ul></div>
       </div>
       <div className="icerik">

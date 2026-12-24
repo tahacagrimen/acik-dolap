@@ -17,6 +17,8 @@ export function limitsOf(s: Pick<CabinetSpec, 'mount' | 'space'>): Limits {
   if (!s.space) return LIMITS[s.mount];
   return s.space === 'filler' ? { ...LIMITS[s.mount], W: [30, 250] } : SPACES[s.space];
 }
+/** Kolonun önünde kısalan gövdenin en az derinliği. Aynı birleşim bu sığlıkta da geometri denetiminden geçer. */
+export const SHALLOW = { base: 260, tall: 260, wall: 200 } as const;
 /** Basit mesnetli rafın 50 kg/m² yükte, sünme payı ×1,6 ile orta sehimi (mm). E = 2500 N/mm² varsayım. */
 export const shelfSag = (span: number, t: number, kgm2 = 50) => (1.6 * 5 * ((kgm2 * 9.81) / 1e6) * span ** 4) / (384 * 2500 * (t ** 3 / 12));
 
@@ -26,7 +28,7 @@ export const COVER_MIN = 15.5;
 type Add = (level: Notice['level'], code: string, text: string) => void;
 const collect = (): [Notice[], Add] => { const o: Notice[] = []; return [o, (level, code, text) => o.push({ level, code, text })]; };
 function sizes(s: CabinetSpec, add: Add) {
-  const l = limitsOf(s);
+  const o = limitsOf(s), l = s.setback && !s.space ? { ...o, D: [SHALLOW[s.mount], o.D[1]] as const } : o;
   for (const [k, ad] of [['W', 'Genişlik'], ['D', 'Derinlik'], ['H', 'Yükseklik']] as const) if (s[k] < l[k][0] || s[k] > l[k][1]) add('error', `size-${k}`, `${ad} ${l[k][0]}–${l[k][1]} mm arasında olmalı.`);
 }
 /** s: görünen paneller düşülmüş gövde */

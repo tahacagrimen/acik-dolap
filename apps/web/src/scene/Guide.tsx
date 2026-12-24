@@ -4,7 +4,8 @@ import { aabb, axis, guideSteps, layPose, legBoxes, screwAxis, type GuideStep, t
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Box3, Matrix4, NeutralToneMapping, Quaternion, Vector3, type Group } from 'three';
 import { Icon } from '../ui/icons.tsx';
-import { Dots, HIT, Lights, NEW, ORANGE, colorOf, headOf, mat4, useFit, type PartGeo, type Shown } from './parts.tsx';
+import { Walk } from './walk.ts';
+import { Dots, HIT, Lights, NEW, ORANGE, Pane, colorOf, headOf, mat4, useFit, type PartGeo, type Shown } from './parts.tsx';
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v)), ease = (v: number) => { const t = clamp(v); return t * t * (3 - 2 * t); }, STAND = new Quaternion();
 /** Adımın saniyeleri: önce ayak, sonra ayağa kalkış, parçalar, vidalar */
@@ -46,7 +47,7 @@ function Stage({ d, steps, n, run, geo, hit, tags, layer }: { d: Shown; steps: G
       <group ref={root} matrixAutoUpdate={false}>
         {seen.map(([id, fresh]) => {
           const i = inst.get(id)!, p = geo.parts.get(i.part)!, mine = p.code === hit, ghost = s.ghost.includes(id) && !fresh;
-          return <group key={id} ref={hold(id)} matrixAutoUpdate={false}><mesh geometry={p.g} renderOrder={ghost ? 2 : 0}><meshStandardMaterial key={String(ghost)} color={colorOf(d, p.front, mine ? HIT : fresh ? NEW : undefined, mine ? 0.6 : 0.5)} roughness={0.7} {...(ghost ? { transparent: true, opacity: 0.16, depthWrite: false } : {})} /></mesh><lineSegments geometry={p.l}><lineBasicMaterial key={String(ghost)} color={mine || fresh ? '#1a2f9c' : '#2a2f37'} transparent opacity={ghost ? 0.4 : 0.9} /></lineSegments></group>;
+          return <group key={id} ref={hold(id)} matrixAutoUpdate={false}><mesh geometry={p.g} renderOrder={ghost ? 2 : 0}><meshStandardMaterial key={String(ghost)} color={colorOf(d, p.front, mine ? HIT : fresh ? NEW : undefined, mine ? 0.6 : 0.5)} roughness={0.7} {...(ghost ? { transparent: true, opacity: 0.16, depthWrite: false } : {})} /></mesh><lineSegments geometry={p.l}><lineBasicMaterial key={String(ghost)} color={mine || fresh ? '#1a2f9c' : '#2a2f37'} transparent opacity={ghost ? 0.4 : 0.9} /></lineSegments>{!ghost && <Pane geo={geo} id={id} />}</group>;
         })}
         {[...s.tight, ...s.screws].map((id) => <group key={id} ref={hold(id)} matrixAutoUpdate={false}><mesh geometry={geo.screw}><meshStandardMaterial color={ORANGE} roughness={0.4} /></mesh></group>)}
         {s.pose === 'dik' && legs.map((l, i) => <group key={i} ref={hold(`ayak${i}`)} matrixAutoUpdate={false}><mesh position={[0, 1, 2].map((j) => (l.min[j]! + l.max[j]!) / 2) as Vec3} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[20, 24, l.max[2] - l.min[2], 20]} /><meshStandardMaterial color="#3a3f47" roughness={0.5} /></mesh></group>)}
@@ -64,7 +65,7 @@ export function Guide({ d, geo, code = '' }: { d: Shown; geo: PartGeo; code?: st
   useEffect(() => { list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }); }, [n]);
   return (
     <div className="kurulum">
-      <div className="sahne"><Canvas dpr={[1, 2]} frameloop="demand" gl={{ toneMapping: NeutralToneMapping }} camera={{ fov: 32, near: 0.02, far: 60 }}><color attach="background" args={['#e7eaee']} /><Lights /><OrbitControls makeDefault enableDamping={false} minDistance={0.15} maxDistance={14} /><Stage d={d} steps={steps} n={n} run={run} geo={geo} hit={code} tags={tags} layer={layer} /></Canvas><div className="numaralar" ref={layer} aria-hidden="true">{tags.map((t) => <b key={t.id} className={t.code === code ? 'bu' : ''}>{d.label}-{t.code}</b>)}</div></div>
+      <div className="sahne"><Canvas dpr={[1, 2]} frameloop="demand" gl={{ toneMapping: NeutralToneMapping }} camera={{ fov: 32, near: 0.02, far: 60 }}><color attach="background" args={['#e7eaee']} /><Lights /><OrbitControls makeDefault enableDamping={false} minDistance={0.15} maxDistance={14} /><Walk r={Math.hypot(d.cabinet.spec.W, d.cabinet.spec.D, d.cabinet.spec.H) / 1700} /><Stage d={d} steps={steps} n={n} run={run} geo={geo} hit={code} tags={tags} layer={layer} /></Canvas><div className="numaralar" ref={layer} aria-hidden="true">{tags.map((t) => <b key={t.id} className={t.code === code ? 'bu' : ''}>{d.label}-{t.code}</b>)}</div></div>
       <div className="anlatim">
         {at >= 0 && <button className={`bu-parca ${n === at ? 'burada' : ''}`} onClick={() => go(at)}><b>{d.label}-{code}</b> {n === at ? 'bu adımda takılıyor' : `${at + 1}. adımda takılıyor`}</button>}
         <ol ref={list}>{steps.map((s, i) => (

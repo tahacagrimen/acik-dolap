@@ -21,6 +21,9 @@ it(`${N} rastgele dolap`, { timeout: 120_000 }, () => {
     s.covers = { left: r() < 0.3, right: r() < 0.3, back: s.mount === 'base' && r() < 0.3 };
     if (s.blind) s.zones = [{ kind: 'door', h: 'auto', doors: 1, hinge: s.blind.side === 'left' ? 'right' : 'left', shelves: int(0, 3) }];
     if (s.backCutout) s.backCutout.w = s.W - 30 - 240 - (s.covers.left ? 18 : 0) - (s.covers.right ? 18 : 0);
+    // kapak modeli, arkadan geçen tesisat ve arkadaki kolon
+    const door = pick([undefined, undefined, 'shaker', 'line', 'lambri', 'glass'] as const); if (door) s.door = door; s.paint = r() < 0.2;
+    if (!s.covers.back) { if (r() < 0.5) s.pass = Array.from({ length: int(1, 3) }, () => { const kind = pick(['water', 'drain', 'power', 'gas'] as const); return { kind, x: int(0, s.W), z: int(0, s.H), w: int(90, 300), h: int(90, 200) }; }); if (r() < 0.3) { s.setback = int(20, 200); if (s.mount === 'wall') s.hang = [int(0, 60), s.W - int(0, 60)]; } }
     const t = pick([17, 17.5, 18, 18.4, 18.6]), c = buildCabinet(s, { ...DEFAULT_MATERIAL, t, tFront: pick([16, 18]), fit: { ...DEFAULT_MATERIAL.fit, hingeCup: pick(['45x9.5', '48x6', '52x5.5', 'none'] as const) } });
     const err = c.notices.filter((n) => n.level === 'error'); if (err.length) { for (const e of err) why.set(e.code === 'ops' ? e.text.slice(0, 70) : e.code, (why.get(e.code) ?? 0) + 1); continue; }
     done++; const q = checkCabinet(k, c, { motionStep: 4 }), p = [...q.clashes, ...q.driver, ...q.motion].map((x) => `${x.a} × ${x.b} = ${x.volume.toFixed(1)}`);
