@@ -1,0 +1,40 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  denetle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run ornek
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: DXF dosyalarını ezdxf ile denetle
+        run: |
+          pip install ezdxf
+          python scripts/dxf-denetle.py ornek-cikti/dxf
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose -f deploy/compose.yml up -d --build
+      - name: Sayfa ve WASM sunuluyor mu
+        run: |
+          for i in $(seq 20); do curl -fsS -o /dev/null localhost:8080/ && break; sleep 1; done
+          curl -fsS localhost:8080/ | grep -q 'Açık Dolap'
+          curl -fsSI localhost:8080/ | grep -qi content-security-policy
+          wasm=$(docker compose -f deploy/compose.yml exec -T web ls /usr/share/nginx/html/assets | grep '\.wasm$')
+          curl -fsSI "localhost:8080/assets/$wasm" | grep -qi 'application/wasm'

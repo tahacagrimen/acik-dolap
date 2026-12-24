@@ -1,0 +1,18 @@
+import { aabb, type Cabinet } from '@acik-dolap/engine';
+import { useMemo } from 'react';
+/** Dolabın ön görünüşü. Kapaktaki kesik çizgiler, mimari çizimdeki gibi menteşe tarafında birleşir. */
+export function Elevation({ cabinet: c, scale, className }: { cabinet: Cabinet; scale: number; className?: string }) {
+  const s = useMemo(() => {
+    const { W, H } = c.spec, parts = new Map(c.parts.map((p) => [p.key, p])), out: string[] = [], y = (z: number) => H - z, L = (d: string, k = '') => out.push(`<path d="${d}" ${k}/>`), fronts = c.instances.filter((i) => i.group === 'front');
+    for (const i of c.instances.filter((q) => q.group === 'shelf' || (q.group === 'carcass' && q.id.startsWith('sabit')))) { const b = aabb(i.m, parts.get(i.part)!.size); L(`M${b.min[0]} ${y(b.min[2])}H${b.max[0]}V${y(b.max[2])}H${b.min[0]}Z`, 'class="ic"'); }
+    for (const g of c.ghosts) if (g.kind === 'oven') { const [x, , z] = g.at, [w, , h] = g.size; L(`M${x} ${y(z)}h${w}v${-h}h${-w}Z`, 'class="cihaz"'); L(`M${x + 60} ${y(z + 70)}h${w - 120}v${-h + 210}h${-w + 120}Z`, 'class="cam"'); }
+    for (const i of fronts) {
+      const p = parts.get(i.part)!, b = aabb(i.m, p.size), [x0, x1, y0, y1] = [b.min[0], b.max[0], y(b.max[2]), y(b.min[2])]; L(`M${x0} ${y0}H${x1}V${y1}H${x0}Z`, 'class="on"');
+      const cup = p.ops.find((o) => o.name === 'Menteşe tası'); if (cup?.kind === 'hole') { const left = cup.at[0] > p.size[0] / 2, hx = left ? x0 : x1, ox = left ? x1 : x0; L(`M${ox} ${y0}L${hx} ${(y0 + y1) / 2}L${ox} ${y1}`, 'class="aci"'); }
+      const h = p.ops.filter((o) => o.name === 'Kulp deliği').flatMap((o) => (o.kind === 'hole' ? [[x1 - o.at[0], y1 - o.at[1]] as const] : [])); if (h.length) L(`M${h[0]!.join(' ')}L${h.at(-1)!.map((v, q) => v + (h.length === 1 && !q ? 1 : 0)).join(' ')}`, 'class="kulp"');
+    }
+    return `<path d="M0 0H${W}V${H}H0Z" class="govde"/>${out.join('')}`;
+  }, [c]);
+  const { W, H } = c.spec;
+  return <svg className={`onden ${className ?? ''}`} viewBox={`-8 -8 ${W + 16} ${H + 16}`} width={(W + 16) * scale} height={(H + 16) * scale} aria-hidden="true" dangerouslySetInnerHTML={{ __html: s }} />;
+}

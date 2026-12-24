@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+ornek-cikti/
+*.local
+.DS_Store
+__pycache__/
+.venv/
+.claude/
+# tasarım oturumundan kalabilecek çalışma dosyaları
+/kaynak/
+/cikti*/
+/eski_v*/
