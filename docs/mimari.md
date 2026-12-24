@@ -45,7 +45,7 @@ Ada dolabı duvara bağlı değildir: `wall` alanında 1000 + açı, `off` alan�
 
 Kapak rengi üç basamaklıdır: dolabın kendi rengi (`item.front`), üst dolapların rengi (`style.frontUp`), genel renk (`style.front`). Hangisinin geçerli olduğunu yalnız `frontOf` söyler. Her renk ayrı levha ve ayrı kenar bandı olur. Rengi ve kalınlığı gövdeyle aynı olan kapak gövdeyle aynı levhadan kesilir; bandının kalınlığı farklı olduğu için şekli ve bandı ayrı sayılır.
 
-`nesting` önce elde kalan parçaları, sonra yeni levhaları doldurur. Her levhanın gerçek ölçüsü `result.sizes` içindedir; çizim ve G-code `stock.sheet` yerine bunu kullanır. `result.left` kesimden sonra kalacak, yeniden kullanılabilir dikdörtgenlerdir.
+`nesting` önce elde kalan parçaları, sonra yeni levhaları doldurur. Her levhanın gerçek ölçüsü `result.sizes` içindedir; çizim ve G-code `stock.sheet` yerine bunu kullanır. Parçalar hem sırayla yerleştirilir hem de her levha, o anda en iyi oturan parça seçilerek tek tek doldurulur; alan hesabına göre levha azalabilecekse ikinci yol 12 kez, farklı önceliklerle denenir. Daha az levha, sonra daha büyük artan veren sonuç kazanır. Aynı iş her zaman aynı yerleşimi verir. `result.left` kesimden sonra kalacak, yeniden kullanılabilir dikdörtgenlerdir.
 
 ## Etiketteki bağlantı
 
@@ -54,6 +54,8 @@ QR, `#k=1…` ile başlayan bir adres taşır: tek dolabın ölçüsü ve renkle
 ## Sürükleme
 
 Katalog, plan ve 3D aynı yolu kullanır. `apps/web/src/drag.ts` imleci izler, açık görünüm (`view.ts`) imleci odadaki bir ışına çevirir, `planner/drag.ts` nesnenin nereye oturacağını hesaplar. Hesap tarayıcıya bağlı olmadığı için testlerde binlerce rastgele sürüklemeyle denenir. Sürüklerken proje değişmez; geçici hali `live` alanında durur, bırakınca tek adımda kaydedilir.
+
+Birlikte seçilen dolapların kuralları `planner/group.ts` içindedir. `team`, tutulan dolapla birlikte gidecekleri belirler: duvarda aynı duvarın, adada bütün adaların seçili dolapları. Takım, aralıkları korunarak tek bir geniş dolap gibi taşınır ve `drag.ts` ile aynı yapışma, yer açma ve ada kurallarından geçer. Adadaki cihaz yeri 18 mm derinleşir ki önü, arkası ve tezgâhı panelli komşularıyla aynı hizada kalsın.
 
 ## Tarayıcıda saklananlar
 
@@ -94,6 +96,7 @@ DXF, en geniş uyum için R12 biçimindedir.
 | Rastgele 120 odada otomatik yerleşim hatasız, en az 110'unda önerisiz | `packages/planner/test` |
 | Rastgele 1500 sürüklemede dolaplar çakışmıyor, 160 rastgele oda değişikliğinde oda geçerli kalıyor | `serbest.test.ts` |
 | LED çıtası, delikleri ve üretilen 3D modeldeki yeri dolapla tutuyor | `packages/geometry/test`, `packages/exporters/test` |
+| Rastgele 160 mutfakta birlikte taşınan dolaplar çakışmıyor, aralıkları bozulmuyor | `grup.test.ts` |
 | Yerleştirmede parça parçaya ya da levha kenarına taşmıyor | `packages/nesting/test` |
 | G-code benzetimi: istenen derinlik, taşıma köprüleri, komşu parçaya dokunmama | `packages/exporters/test` |
 | DXF'ler bağımsız bir kütüphaneyle (ezdxf) hatasız açılıyor | CI |

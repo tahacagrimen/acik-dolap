@@ -20,6 +20,9 @@ export function limitsOf(s: Pick<CabinetSpec, 'mount' | 'space'>): Limits {
 /** Basit mesnetli rafın 50 kg/m² yükte, sünme payı ×1,6 ile orta sehimi (mm). E = 2500 N/mm² varsayım. */
 export const shelfSag = (span: number, t: number, kgm2 = 50) => (1.6 * 5 * ((kgm2 * 9.81) / 1e6) * span ** 4) / (384 * 2500 * (t ** 3 / 12));
 
+/** Görünen panelin vidası gövdenin içinden girer; daha ince levhada ucu dışarı çıkar */
+export const COVER_MIN = 15.5;
+
 type Add = (level: Notice['level'], code: string, text: string) => void;
 const collect = (): [Notice[], Add] => { const o: Notice[] = []; return [o, (level, code, text) => o.push({ level, code, text })]; };
 function sizes(s: CabinetSpec, add: Add) {
@@ -52,7 +55,7 @@ export function check(s: CabinetSpec, m: Material, zones: ZoneBox[], parts: Part
   if (s.blind && s.W - s.blind.w < 300) add('error', 'blind', 'Kör köşede kapak için en az 300 mm açıklık kalmalı.');
   if (s.blind && s.zones.some((z) => (z.doors ?? 1) === 1 && (z.hinge ?? 'left') === s.blind!.side)) add('error', 'blind-hinge', 'Kör köşede menteşe kör tarafın karşısında olmalı.');
   if (s.covers?.left || s.covers?.right || s.covers?.back) {
-    if (m.tFront < 15.5) add('error', 'cover-t', 'Görünen panel için kapak levhası en az 15,5 mm olmalı; daha incesinde vida dışarı çıkar.');
+    if (m.tFront < COVER_MIN) add('error', 'cover-t', 'Görünen panel için kapak levhası en az 15,5 mm olmalı; daha incesinde vida dışarı çıkar.');
     const holes = parts.filter((p) => p.role === 'cover').some((p) => p.ops.length < 4);
     if (holes) add('error', 'cover-holes', 'Görünen panelin vidalarına yer kalmadı. Raf ya da çekmece sayısını azalt.');
   }

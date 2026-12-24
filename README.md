@@ -6,18 +6,21 @@ Mutfağını tarayıcıda 3D tasarla, dolapların CNC dosyalarını al. Ücretsi
 
 ![Planlayıcı: bütün ekranda 3D mutfak, solda sürüklenen hazır dolaplar, seçili dolabın üstünde araçları ve ölçüleri](docs/img/planlayici.jpg)
 
-> **Durum: 0.4, gerçek makinede henüz denenmedi.** Geometri, montaj hareketi ve G-code yazılımla denetleniyor. Dayanım yalnızca hesaplandı. İlk kesimden önce [bilinen sınırları](#bilinen-sınırlar) oku.
+> **Durum: 0.5, gerçek makinede henüz denenmedi.** Geometri, montaj hareketi ve G-code yazılımla denetleniyor. Dayanım yalnızca hesaplandı. İlk kesimden önce [bilinen sınırları](#bilinen-sınırlar) oku.
 
 ## Ne yapar
 
 1. **Oda:** hazır bir biçim seç ya da köşelere tıklayarak odanı kendin çiz. Duvarı ve köşeyi tutup çek, ölçünün üstüne tıklayıp tam değeri yaz. Eğik duvar, girinti ve kolon olur.
 2. **Sürükle bırak:** dolap, cihaz, kapı, pencere ve tesisat noktaları planda da 3D'de de tutulup taşınır; telefonda parmakla. Duvara ve komşuya yapışır, dolu sıra yer açar, duvardan çekilen dolap ada olur.
-3. **Otomatik yerleşim:** cihazlarını seç; tek duvar, L ya da U mutfak çizdiğin odaya kendiliğinden kurulsun.
-4. **LED çıtası:** üst dolapların altına, ışığı gözden saklayan çıta tek tuşla gelir. Kesim listesine, montaj kılavuzuna ve satın almaya da girer; akşam ışığında nasıl görüneceği 3D'de belli olur.
-5. **Denetim:** çakışmayı, dar geçişi, ocak üstü mesafeyi ve kapı önünü söyler. Kalan boşlukları ve açık yanları tek tuşla tamamlar.
-6. **Stil:** kapak, gövde, tezgâh, zemin ve duvar rengi; üst dolaplara ya da tek bir dolaba ayrı kapak rengi; kulp; ayak yüksekliği; kendi menteşenin ve rayının ölçüsü.
-7. **Üretim:** bütün mutfağı ya da seçtiğin dolapları levhalara yerleştirir, tek tuşla ZIP indirir. Önceki işten kalan parçaları yazarsan önce onları kullanır; bu işten ne artacağını da söyler.
-8. **3D kurulum:** her dolabın kurulumu adım adım, hareketli olarak izlenir. Parçanın etiketindeki QR'ı telefonla okut, o dolabın kurulumu açılsın ve elindeki parça işaretlensin.
+3. **Birlikte düzenleme:** birkaç dolabı seç, hepsini birlikte taşı, döndür, kopyala ya da sil; genişliklerini eşitle, yükseklik, derinlik ve rengini bir kerede ver. Bilgisayarda Shift ile tıkla ya da planda çerçeve çiz, telefonda dolabın araç çubuğundaki çoklu seçim düğmesine dokun.
+4. **Otomatik yerleşim:** cihazlarını seç; tek duvar, L ya da U mutfak çizdiğin odaya kendiliğinden kurulsun.
+5. **LED çıtası:** üst dolapların altına, ışığı gözden saklayan çıta tek tuşla gelir. Kesim listesine, montaj kılavuzuna ve satın almaya da girer; akşam ışığında nasıl görüneceği 3D'de belli olur.
+6. **Denetim:** çakışmayı, dar geçişi, ocak üstü mesafeyi ve kapı önünü söyler. Kalan boşlukları ve açık yanları tek tuşla tamamlar.
+7. **Stil:** kapak, gövde, tezgâh, zemin ve duvar rengi; üst dolaplara ya da tek bir dolaba ayrı kapak rengi; kulp; ayak yüksekliği; kendi menteşenin ve rayının ölçüsü.
+8. **Üretim:** bütün mutfağı ya da seçtiğin dolapları levhalara yerleştirir, tek tuşla ZIP indirir. Önceki işten kalan parçaları yazarsan önce onları kullanır; bu işten ne artacağını da söyler.
+9. **3D kurulum:** her dolabın kurulumu adım adım, hareketli olarak izlenir. Parçanın etiketindeki QR'ı telefonla okut, o dolabın kurulumu açılsın ve elindeki parça işaretlensin.
+
+![Birlikte seçilen üç ada dolabı: toplam genişlik, duvara uzaklıklar ve ortak ayarlar](docs/img/birlikte.jpg)
 
 ![Adım adım 3D kurulum: takılan parça mavi, numarası üstünde, sıradaki adımlar yanda](docs/img/kurulum.jpg)
 
@@ -113,4 +116,4 @@ Mimari: [docs/mimari.md](docs/mimari.md) · Kararlar: [docs/kararlar](docs/karar
 
 ### In English
 
-**[Try it online](https://tahacagrimen.github.io/acik-dolap/).** Açık Dolap ("open cabinet") is a free, browser-based kitchen planner that turns a 3D design into CNC-ready files: nested DXF, G-code, cut lists, drawings, numbered assembly guides, GLB and part labels whose QR code opens an animated, step-by-step 3D assembly guide on a phone. Draw the room freely (angled walls included), then drag cabinets, doors and windows in the 2D plan or in 3D; a start wizard can fill the room with an I, L or U kitchen, and the site keeps working offline. All cabinets share one screw-only joint, machined from a single face. Everything runs client-side, so it can be hosted as static files. The interface is in Turkish. **No part has been cut on a real machine yet**, so test on scrap first.
+**[Try it online](https://tahacagrimen.github.io/acik-dolap/).** Açık Dolap ("open cabinet") is a free, browser-based kitchen planner that turns a 3D design into CNC-ready files: nested DXF, G-code, cut lists, drawings, numbered assembly guides, GLB and part labels whose QR code opens an animated, step-by-step 3D assembly guide on a phone. Draw the room freely (angled walls included), then drag cabinets, doors and windows in the 2D plan or in 3D, one at a time or as a group; a start wizard can fill the room with an I, L or U kitchen, and the site keeps working offline. All cabinets share one screw-only joint, machined from a single face. Everything runs client-side, so it can be hosted as static files. The interface is in Turkish. **No part has been cut on a real machine yet**, so test on scrap first.

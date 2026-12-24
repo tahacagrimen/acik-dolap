@@ -17,7 +17,8 @@ export function find(p: Project, key: string | undefined): Ref | undefined {
 /** Katalogdan sürüklenebilenler */
 export type Fresh = { item: ModuleType } | { door: Leaf } | { window: number } | { column: true } | { utility: UtilityKind };
 type Edge3 = 'left' | 'right' | 'turn';
-export interface Held { p: Project; key: string; ref: Ref; fresh: boolean; /** üstten bakış: ışın duvara çarpmaz */ flat: boolean; /** tutulan noktanın nesneye göre yeri */ dx: number; dy: number; dz: number; /** tutulan noktanın yerden yüksekliği */ zg: number; from: Vec2; edge?: Edge3 }
+export interface Held { p: Project; key: string; ref: Ref; fresh: boolean; /** üstten bakış: ışın duvara çarpmaz */ flat: boolean; /** tutulan noktanın nesneye göre yeri */ dx: number; dy: number; dz: number; /** tutulan noktanın yerden yüksekliği */ zg: number; from: Vec2; edge?: Edge3; /** birlikte seçilenler: yerine oturtma, odada durabilme ve duvara dönebilme kuralı (group.ts) */ sit?: Sit; stand?: boolean; lean?: boolean }
+type Sit = (v: Item, x: number, o: { off?: number | undefined; reach?: number; free?: boolean }) => { p: Project; bad?: string };
 /** bad: buraya bırakılamaz, nedeni */
 export interface Step { p: Project; key: string; bad?: string }
 
@@ -87,7 +88,9 @@ function seatColumn(r: Room, c: Column, x: number, y: number, free: boolean, rea
 }
 
 // ---------------------------------------------------------------- dolap
-const high = (i: Item) => i.spec.mount === 'wall', mates = (a: Item, b: Item) => a.id !== b.id && a.wall === b.wall && Math.abs((a.off ?? 0) - (b.off ?? 0)) < 1 && high(a) === high(b);
+const high = (i: Item) => i.spec.mount === 'wall';
+/** Aynı sırada duran iki dolap */
+export const mates = (a: Item, b: Item) => a.id !== b.id && a.wall === b.wall && Math.abs((a.off ?? 0) - (b.off ?? 0)) < 1 && high(a) === high(b);
 /** Dolabın sırasında, komşuları sayılmadan kullanılabilecek aralıklar: kapı, kolon, köşedeki dolap ve pencere düşülür */
 export function bays(p: Project, i: Item): [number, number][] {
   const r = p.room; if (i.off !== undefined) return [[-1e6, 1e6]]; const me = itemBlock(p, i), cut: [number, number][] = [], cross = (z0: number, z1: number) => z0 < me.z1 - 1 && z1 > me.z0 + 1, into = (q: Vec2[], d: number) => { const v = clip(q.map((k) => toWall(r, i.wall, k)), 1, 1, d); if (v.length > 2) cut.push(range(v, 0)); };
@@ -129,22 +132,25 @@ export function hoods(old: Project, p: Project): Project {
 }
 /** Duvardan bağımsız durabilen dolap */
 export const canStand = (i: Item) => i.spec.mount === 'base' && !i.spec.blind && i.spec.space !== 'filler';
-const back = (p: Project, i: Item, on: boolean): Item => (!i.spec.space && !!i.spec.covers?.back !== on ? withCover(p, i, 'back', on)! : i);
+const back = (p: Project, i: Item, on: boolean): Item => (!!i.spec.covers?.back !== on ? withCover(p, i, 'back', on)! : i);
 const turnBy = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
 function dragItem(h: Held, i: Item, ray: Ray, free: boolean, reach: number): Step | undefined {
-  const { p, key } = h, r = p.room, W = i.spec.W, D = i.spec.D, hit = h.flat ? undefined : wallHit(r, ray), f = level(ray, h.zg), end = (q: { p: Project; bad?: string }): Step => ({ key, p: q.bad ? q.p : hoods(p, q.p), ...(q.bad ? { bad: q.bad } : {}) });
-  const wallAt = (wall: Wall, x: number, z?: number) => { const { off: _, ...n } = back(p, i, false), v: Item = { ...n, wall, z: z ?? i.z }; return end(settle(p, v, x, { reach, free })); };
+  const { p, key } = h, r = p.room, W = i.spec.W, D = i.spec.D, hit = h.flat ? undefined : wallHit(r, ray), f = level(ray, h.zg), sit: Sit = h.sit ?? ((v, x, o) => settle(p, v, x, o)), lean = h.lean !== false, end = (q: { p: Project; bad?: string }): Step => ({ key, p: q.bad ? q.p : hoods(p, q.p), ...(q.bad ? { bad: q.bad } : {}) });
+  const wallAt = (wall: Wall, x: number, z?: number) => { const { off: _, ...n } = back(p, i, false), v: Item = { ...n, wall, z: z ?? i.z }; return end(sit(v, x, { reach, free })); };
   const lift = (z: number) => { if (!high(i) || i.spec.space === 'hood') return i.z; const s = free ? [] : [i.z, WALL_Z, ...p.items.filter((k) => k.id !== i.id && k.spec.space !== 'hood' && k.spec.mount !== 'base').flatMap((k) => (high(k) ? [k.z, k.z + k.spec.H - i.spec.H] : [k.z + k.spec.H - i.spec.H]))], m = h.fresh ? 220 : reach; return Math.max(900, Math.min(r.h - i.spec.H, s.filter((v) => Math.abs(v - z) < m).sort((a, b) => Math.abs(a - z) - Math.abs(b - z))[0] ?? ten(z, free))); };
-  if (!canStand(i)) {
+  if (!(h.stand ?? canStand(i))) {
     if (hit && (!f || high(i) || hit.t < f.t)) { const q = onWall(r, hit.wall, ray, Math.max(0, h.fresh ? 0 : h.dy)); return wallAt(hit.wall, q.x - h.dx, lift(q.z - h.dz)); }
     const P = f?.P; if (!P) return undefined; const l = line(r, i.wall), C: Vec2 = h.fresh ? P : [P[0] + l.u[0] * (W / 2 - h.dx) + l.n[0] * (D / 2 - h.dy), P[1] + l.u[1] * (W / 2 - h.dx) + l.n[1] * (D / 2 - h.dy)], near = nearWalls(r, C), own = h.fresh ? undefined : near.find((k) => k.wall === i.wall);
     // kendi duvarından uzaklaşınca ya da ötekine iyice bastırınca duvar değişir
     const k = own && own.dist < D / 2 + (h.flat ? 350 : 700) && inside(r.pts, C) && !(near[0]!.dist < Math.min(D, W) / 2 - 80) ? own : near[0]!; if (h.fresh && k.dist > (h.flat ? 900 : 3000)) return { key, p, bad: 'Dolabı bir duvara yaklaştır.' }; return wallAt(k.wall, turnBy(angleOf(r, k.wall), angleOf(r, i.wall)) < 45 && !h.fresh ? toWall(r, k.wall, P)[0] - h.dx : k.x - W / 2);
   }
-  if (hit && (!f || hit.t < f.t)) return wallAt(hit.wall, hit.x - h.dx); if (!f) return undefined;
+  if (lean && hit && (!f || hit.t < f.t)) return wallAt(hit.wall, hit.x - h.dx); if (!f) return undefined;
   const P = f.P, deg = h.fresh ? angleOf(r, nearWalls(r, P)[0]!.wall) : angleOf(r, i.wall), fw = freeWall(deg), l = line(r, fw), C: Vec2 = [P[0] + l.u[0] * (W / 2 - h.dx) + l.n[0] * (D / 2 - h.dy), P[1] + l.u[1] * (W / 2 - h.dx) + l.n[1] * (D / 2 - h.dy)], out = !inside(r.pts, C);
-  for (const k of nearWalls(r, C)) { const along = turnBy(angleOf(r, k.wall), deg) < 45, gap = k.dist - D / 2, lim = h.fresh ? 500 : k.wall === i.wall ? 420 : 250; if (out || (along ? gap < lim : k.dist < Math.min(D, W) / 2 - 80)) return wallAt(k.wall, along ? toWall(r, k.wall, P)[0] - h.dx : k.x - W / 2); }
-  const n = isFree(i.wall) ? i : back(p, { ...i, wall: fw, x: 0, off: 0 }, true), [x, y] = toWall(r, fw, C); return end(settle(p, { ...n, wall: fw, off: 0 }, x - W / 2, { off: y - D / 2, reach, free }));
+  if (lean) for (const k of nearWalls(r, C)) { const along = turnBy(angleOf(r, k.wall), deg) < 45, gap = k.dist - D / 2, lim = h.fresh ? 500 : k.wall === i.wall ? 420 : 250; if (out || (along ? gap < lim : k.dist < Math.min(D, W) / 2 - 80)) return wallAt(k.wall, along ? toWall(r, k.wall, P)[0] - h.dx : k.x - W / 2); }
+  // cihaz yeri, arkası panelli bir adanın yanında onunla aynı derinliği alır: önler, arkalar ve tezgâh tek hizada kalır
+  const deep = !i.spec.space || p.items.some((k) => k.id !== i.id && k.off !== undefined && k.spec.covers?.back), n = isFree(i.wall) ? (i.spec.space && deep ? back(p, i, true) : i) : back(p, { ...i, wall: fw, x: 0, off: 0 }, deep), [x, y] = toWall(r, fw, C), q = sit({ ...n, wall: fw, off: 0 }, x - W / 2, { off: y - D / 2, reach, free });
+  // uzun sıra duvara dik dururken odadan taşar: ortası duvara yaklaşınca o duvara döner
+  if (q.bad && h.sit && lean) for (const k of nearWalls(r, C)) if (k.dist < D) { const s = wallAt(k.wall, k.x - W / 2); if (!s.bad) return s; } return end(q);
 }
 /** Dolabı ortasının çevresinde döndürür; 15 dereceye yapışır */
 function spin(h: Held, i: Item, ray: Ray, free: boolean): Step | undefined {

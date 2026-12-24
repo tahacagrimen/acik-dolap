@@ -64,13 +64,14 @@ export function FileInput({ input, onDone }: { input: React.RefObject<HTMLInputE
   return <input ref={input} type="file" accept="application/json,.json" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; try { useStore.getState().begin(parseProject(JSON.parse(await f.text()))); onDone(`${f.name} ayrı bir proje olarak açıldı.`); } catch (x) { onDone(x instanceof SyntaxError ? 'Bu dosya bir proje dosyası değil.' : (x as Error).message); } }} />;
 }
 
-const KEYS = [['Ctrl Z / Ctrl Y', 'Geri al, yinele'], ['← ↑ ↓ →', 'Seçili dolabı 10 mm kaydır. Shift ile 100 mm'], ['R', 'Kapağı ya da kapıyı öteki yana aç, adayı döndür'], ['Alt', 'Sürüklerken yapışmayı kapatır'], ['Ctrl D', 'Kopyala'], ['Delete', 'Sil'], ['P / 3', 'Plan ve 3D arasında geç'], ['Esc', 'Sürüklemeyi ya da çizimi bırak, seçimi kaldır']] as const, REPO = 'https://github.com/tahacagrimen/acik-dolap';
+const KEYS = [['Ctrl Z / Ctrl Y', 'Geri al, yinele'], ['← ↑ ↓ →', 'Seçili dolabı 10 mm kaydır. Shift ile 100 mm'], ['R', 'Kapağı ya da kapıyı öteki yana aç, adayı döndür'], ['Shift + tık', 'Birden çok dolap seç. Planda boş yerden Shift ile çekince alan seçilir'], ['Ctrl A', 'Bütün dolapları seç'], ['Alt', 'Sürüklerken yapışmayı kapatır'], ['Ctrl D', 'Kopyala'], ['Delete', 'Sil'], ['P / 3', 'Plan ve 3D arasında geç'], ['Esc', 'Sürüklemeyi ya da çizimi bırak, seçimi kaldır']] as const, REPO = 'https://github.com/tahacagrimen/acik-dolap';
 export function HelpDialog() {
   return (
     <Modal title="Nasıl kullanılır?" onClose={() => useStore.getState().set({ dialog: undefined })}>
       <ol className="adimlar">
         <li><b>Odayı çiz.</b> Oda bölümünde hazır bir biçim seç ya da köşelere tıklayarak kendin çiz. Planda duvarı ve köşeyi tutup çek, ölçünün üstüne tıklayıp tam değeri yaz.</li>
         <li><b>Kapıları, pencereleri ve dolapları sürükle.</b> Hepsi planda da 3D’de de tutulup taşınır. Dolu sıraya bıraktığın dolaba komşuları yer açar. Alt dolabı duvardan çekersen ada olur. Telefonda önce parmağını basılı tut.</li>
+        <li><b>Birkaç dolabı birlikte düzenle.</b> Shift ile tıkla ya da araç çubuğundaki çoklu seçim düğmesine bas. Seçtiklerin birlikte taşınır, kopyalanır, silinir ve renk değiştirir.</li>
         <li><b>Açık kalan yerleri kapat.</b> “Boşlukları ve yanları tamamla” dolgu parçalarını ve görünen yan panelleri ekler.</li>
         <li><b>İstersen LED çıtası ekle.</b> Üst dolabı seçip araç çubuğundaki ışık düğmesine bas; yan yana duran dolapların altına tek çıta gelir.</li>
         <li><b>Levhanı ve aksesuarını gir.</b> Stil bölümüne levhanın kumpasla ölçtüğün kalınlığını, menteşenin ve rayın ölçüsünü yaz.</li>

@@ -15,3 +15,17 @@ describe('yerleşim', () => {
   it('bilinen düzeni bulur: 12 adet 560×720 bir levhaya sığar', () => expect(check(Array.from({ length: 12 }, (_, i) => ({ id: `${i}`, w: 560, h: 680, rotate: 'free' as const }))).sheets.length).toBe(1));
   it('dönüş sağa sola karışmaz', () => { const p = { id: '', x: 10, y: 20, w: 50, h: 100, rot: true }; expect(toSheet(p, [0, 0])).toEqual([60, 20]); expect(toSheet(p, [100, 50])).toEqual([10, 120]); });
 });
+
+describe('sırayla doldurma', () => {
+  // mutfakta olduğu gibi: çok parça, az çeşit
+  const part = (w: number, h: number, n: number, k: string): NestItem[] => Array.from({ length: n }, (_, i) => ({ id: `${k}${i}`, w, h, rotate: 'free' as const }));
+  it('parçaları sırayla koyunca iki levha isteyen iş tek levhaya sığar', () => { const r = nest([...part(830, 650, 2, 'a'), ...part(1020, 520, 4, 'b'), ...part(320, 420, 5, 'c'), ...part(510, 420, 7, 'd')]); expect(r.unplaced).toEqual([]); expect(r.sheets).toHaveLength(1); });
+  it('her parça bir kez konur, çakışma ve taşma olmaz; aynı girdi aynı sonucu verir', () => {
+    let q = 5; const rnd = () => { q = (q * 1103515245 + 12345) & 0x7fffffff; return q / 0x7fffffff; };
+    for (let n = 0; n < 25; n++) {
+      const items = Array.from({ length: 12 }, (_, k) => part(Math.round(120 + rnd() * 1100), Math.round(100 + rnd() * 700), 1 + Math.floor(rnd() * 7), `${k}/`).map((i) => ({ ...i, rotate: (k % 3 ? 'free' : false) as NestItem['rotate'] }))).flat(), own = n % 3 ? [] : [{ w: 1400, h: 900 }, { w: 700, h: 2000 }], r = nest(items, S, 20, own);
+      expect(r.unplaced).toEqual([]); expect(r.sheets.flat().map((p) => p.id).sort()).toEqual(items.map((i) => i.id).sort()); expect(nest(items, S, 20, own)).toEqual(r);
+      r.sheets.forEach((l, k) => { const z = r.sizes[k]!; l.forEach((a, i) => { expect(a.x).toBeGreaterThanOrEqual(S.trim - 1e-6); expect(a.x + a.w).toBeLessThanOrEqual(z.w - S.trim + 1e-6); expect(a.y + a.h).toBeLessThanOrEqual(z.h - S.trim + 1e-6); for (const b of l.slice(i + 1)) expect(a.x + a.w + S.gap <= b.x + 1e-6 || b.x + b.w + S.gap <= a.x + 1e-6 || a.y + a.h + S.gap <= b.y + 1e-6 || b.y + b.h + S.gap <= a.y + 1e-6, `${n}/${k}`).toBe(true); }); });
+    }
+  });
+});

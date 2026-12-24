@@ -78,7 +78,7 @@ function around(p: Project, row: Item[]): { a: Vec2; b: Vec2; v: number }[] {
 }
 
 /** Bir duvarın (ya da ada sırasının) karşıdan ölçülü görünüşü */
-export function elevationPlan(p: Project, wall: Wall, off?: number): Plan {
+export function elevationPlan(p: Project, wall: Wall, off?: number, name = 'Ada'): Plan {
   const r = p.room, row = p.items.filter((i) => i.wall === wall && (off === undefined ? i.off === undefined : i.off !== undefined && Math.abs(i.off - off) < 1)).sort((a, b) => a.x - b.x), X0 = off === undefined ? 0 : row[0]!.x - 150, X1 = off === undefined ? wallLength(r, wall) : Math.max(...row.map((i) => i.x + i.spec.W)) + 150, top = off === undefined ? r.h : 1200, u = Math.max(X1 - X0, top * 1.25) / 62, s = new Sheet(u), Z = (z: number) => top - z, lab = labels(p), rect = (x0: number, z0: number, x1: number, z1: number, o: Parameters<Sheet['rect']>[4]) => s.rect(x0, Z(z1), x1, Z(z0), o), ends0 = off === undefined ? [X0, X1] : [];
   rect(X0, 0, X1, top, { fill: '#ffffff', stroke: INK, w: 0.2 * u });
   if (off === undefined) {
@@ -103,7 +103,7 @@ export function elevationPlan(p: Project, wall: Wall, off?: number): Plan {
   if (floor.length) s.chain((v) => [v, top + 2.6 * u], [...ends0, ...ends(floor)]); if (up.length) s.chain((v) => [v, -1.6 * u], [...ends0, ...ends(up)]); if (off === undefined) s.dim([X0, top + 5.6 * u], [X1, top + 5.6 * u]);
   const near = (v: number[]) => { const o: number[] = []; for (const q of [...new Set(v)].sort((a, b) => a - b)) if (!o.length || q - o.at(-1)! > 8) o.push(q); return o; }, zs = near([0, ...(off === undefined ? [r.h] : []), ...floor.filter((i) => i.spec.mount === 'base').flatMap((i) => [i.z, i.z + i.spec.H]), ...tops.map((t) => t.z + t.t), ...up.filter((i) => i.spec.space !== 'hood').flatMap((i) => [i.z, i.z + i.spec.H]), ...led.map((q) => q.z - p.style.light)]);
   s.chain((v) => [X0 - 2.2 * u, Z(v)], zs, 20); const tall = floor.filter((i) => i.spec.mount === 'tall'); if (tall.length) s.dim([X1 + 2.8 * u, Z(0)], [X1 + 2.8 * u, Z(Math.max(...tall.map((i) => i.z + i.spec.H)))]);
-  return s.done(isFree(wall) ? 'Ada' : wallName(wall), [`${off === undefined ? 'Duvara' : 'Adanın önüne'} karşıdan bakış. Ölçüler soldan sağa, yerden yukarı, mm.`]);
+  return s.done(isFree(wall) ? name : wallName(wall), [`${off === undefined ? 'Duvara' : 'Adanın önüne'} karşıdan bakış. Ölçüler soldan sağa, yerden yukarı, mm.`]);
 }
 
 /** Tezgâhçıya verilecek ölçülü tezgâh */
@@ -119,7 +119,7 @@ export function worktopPlan(t: Top, name: string): Plan {
 export function layoutPlans(p: Project): { views: Plan[]; tops: Plan[] } {
   const views = [topPlan(p)];
   for (const w of walls(p.room)) if (p.items.some((i) => i.wall === w)) views.push(elevationPlan(p, w));
-  for (const [w, off] of isles(p)) views.push(elevationPlan(p, w, off));
+  const lab = labels(p), rows = isles(p); rows.forEach(([w, off], k) => views.push(elevationPlan(p, w, off, rows.length > 1 ? `Ada ${k + 1}: ${p.items.filter((i) => i.wall === w && Math.abs(i.off! - off) < 1).sort((a, b) => a.x - b.x).map((i) => lab.get(i.id)).join(', ')}` : 'Ada')));
   return { views, tops: worktops(p).map((t, i) => worktopPlan(t, `Tezgâh ${i + 1}, ${t.island ? 'ada' : wallName(t.wall)}`)) };
 }
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!), n1 = (v: number) => (Math.round(v * 10) / 10).toString();

@@ -1,8 +1,8 @@
 import { FRONT_DEPTH, at, block, bounds, columnBlock, drawTo, find, finish, frontOf, floorOf, itemBlock, itemProblems, labels, leaves, lights, line, next, outline, redraw, tidyShape, vertical, wallLetter, walls, worktops, type Item, type Project, type Vec2 } from '@acik-dolap/planner';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { grab, justDragged } from '../drag.ts';
+import { adds, press, tap } from '../drag.ts';
 import { measures } from '../measure.ts';
-import { useShown, useStore } from '../store.ts';
+import { picked, useShown, useStore } from '../store.ts';
 import { Icon } from '../ui/icons.tsx';
 import { follow, insets, view } from '../view.ts';
 
@@ -22,7 +22,7 @@ const Unit = memo(function Unit({ p, i, s, k, on, bad, name }: { p: Project; i: 
   const r = p.room, sp = i.spec, y0 = i.off ?? 0, y1 = y0 + sp.D, up = sp.mount === 'wall', box = (a: number, b: number, c: number, d: number) => path(s, block(r, i.wall, i.x + a, i.x + b, y0 + c, y0 + d, 0, 1).p), mid = s(at(r, i.wall, i.x + sp.W / 2, up ? y0 + Math.min(sp.D / 2, 150) : y0 + sp.D * (sp.mount === 'tall' ? 0.5 : 0.7))), pt = (x: number, y: number) => s(at(r, i.wall, i.x + x, y0 + y)), W = sp.W, D = sp.D;
   const ring = (x: number, y: number, q: number, key?: number) => { const [X, Y] = pt(x, y); return <circle key={key} cx={X} cy={Y} r={q * k} className="cizgi" />; }, flat = sp.space === 'hood' || sp.space === 'fridge' || sp.space === 'filler', c = W / 2;
   return (
-    <g className={`birim ${up ? 'asili' : ''} ${sp.space ? 'cihaz' : ''} ${sp.mount === 'tall' ? 'boy' : ''} ${on ? 'secili' : ''} ${bad ? 'hatali' : ''}`} data-id={i.id} onPointerDown={(e) => { e.stopPropagation(); if (e.nativeEvent.button === 0) { grab(e.nativeEvent, { key: i.id }); if (e.nativeEvent.pointerType !== 'touch') useStore.getState().set({ sel: i.id }); } }} onClick={() => { if (!justDragged()) useStore.getState().set({ sel: i.id }); }} onDoubleClick={() => useStore.getState().set({ panel: true })}>
+    <g className={`birim ${up ? 'asili' : ''} ${sp.space ? 'cihaz' : ''} ${sp.mount === 'tall' ? 'boy' : ''} ${on ? 'secili' : ''} ${bad ? 'hatali' : ''}`} data-id={i.id} onPointerDown={(e) => { e.stopPropagation(); press(e.nativeEvent, { key: i.id }); }} onClick={(e) => tap(e.nativeEvent, i.id)} onDoubleClick={() => useStore.getState().set({ panel: true })}>
       <title>{name}</title><path className="govde" d={box(0, W, 0, D)} />
       {!flat && <path className="on" style={{ fill: finish(frontOf(p.style, i)).color }} d={path(s, block(r, i.wall, i.x + 2, i.x + W - 2, y1, y1 + FRONT_DEPTH, 0, 1).p)} />}
       {sp.mount === 'tall' && <path className="cizgi" d={`M${pt(0, 0).join(' ')}L${pt(W, D).join(' ')}M${pt(W, 0).join(' ')}L${pt(0, D).join(' ')}`} />}
@@ -34,7 +34,7 @@ const Unit = memo(function Unit({ p, i, s, k, on, bad, name }: { p: Project; i: 
   );
 });
 export function Plan() {
-  const { project, sel, live, draw, drawer, uppers, set, id } = useStore(), p = useShown(), r = p.room, box = useRef<HTMLDivElement>(null), svg = useRef<SVGSVGElement>(null), [cam, setCam] = useState<Cam>(keep?.id === id ? keep.cam : { k: 0.1, x: 0, y: 0 }), ref = useRef(cam), pan = useRef(new Map<number, Vec2>()), still = useRef(true), locked = useRef(false), mounted = useRef<string>(undefined); ref.current = cam; keep = { id, cam };
+  const { project, sel, also, live, draw, drawer, uppers, set, id } = useStore(), group = picked({ sel, also }), [area, setArea] = useState<{ a: Vec2; b: Vec2 }>(), p = useShown(), r = p.room, box = useRef<HTMLDivElement>(null), svg = useRef<SVGSVGElement>(null), [cam, setCam] = useState<Cam>(keep?.id === id ? keep.cam : { k: 0.1, x: 0, y: 0 }), ref = useRef(cam), pan = useRef(new Map<number, Vec2>()), still = useRef(true), locked = useRef(false), mounted = useRef<string>(undefined); ref.current = cam; keep = { id, cam };
   const s: S = useMemo(() => ([X, Y]) => [X * cam.k + cam.x, -Y * cam.k + cam.y], [cam]), k = cam.k, fit = () => { const e = box.current!; setCam(fitCam(useStore.getState().project, e.clientWidth, e.clientHeight)); }, zoomAt = (f: number, X: number, Y: number) => setCam((c) => { const n = Math.max(0.02, Math.min(1.6, c.k * f)), q = n / c.k; return { k: n, x: X - (X - c.x) * q, y: Y - (Y - c.y) * q }; });
   useLayoutEffect(() => {
     const e = box.current!; view.now = { flat: true, el: e, lock: (on) => { locked.current = on; if (on) pan.current.clear(); }, fit, zoom: (f) => zoomAt(f, e.clientWidth / 2, e.clientHeight / 2), reach: () => Math.max(20, Math.min(160, 11 / ref.current.k)), project: ([X, Y]) => [X * ref.current.k + ref.current.x, -Y * ref.current.k + ref.current.y], ray: (cx, cy) => { const q = e.getBoundingClientRect(), c = ref.current; return vertical([(cx - q.left - c.x) / c.k, (c.y - cy + q.top) / c.k]); } };
@@ -47,16 +47,24 @@ export function Plan() {
   // açılan bölüm odanın üstüne gelirse plan kalan yere sığar
   const first = useRef(true); useEffect(() => { if (first.current) { first.current = false; return; } if (useStore.getState().draw) return; const t = setTimeout(() => { const b = bounds(useStore.getState().project.room), c = ref.current, m = insets(), W = box.current!.clientWidth; if (innerWidth <= 760 || (b.x0 * c.k + c.x < m.l + 24 && b.w * c.k < W - m.r)) fit(); }, 230); return () => clearTimeout(t); }, [drawer]);
   useEffect(() => { let t: ReturnType<typeof setTimeout>; const f = () => { clearTimeout(t); t = setTimeout(fit, 120); }; addEventListener('resize', f); return () => { clearTimeout(t); removeEventListener('resize', f); }; }, []);
+  // ekrana sığan oda, ölçüsü değişince dışarı taşarsa yeniden sığar; yakınlaşmış görünüme dokunulmaz
+  const bb = bounds(project.room), size = [bb.cx, bb.cy, bb.w, bb.d].map(Math.round).join(), was = useRef({ id, size, b: bb }); useEffect(() => {
+    const old = was.current; was.current = { id, size, b: bb }; if (old.id !== id || old.size === size || draw) return;
+    const c = ref.current, m = insets(), e = box.current!, seen = (q: typeof bb) => q.cx * c.k + c.x - (q.w / 2 + WALL) * c.k >= m.l && q.cx * c.k + c.x + (q.w / 2 + WALL) * c.k <= e.clientWidth - m.r && c.y - q.cy * c.k - (q.d / 2 + WALL) * c.k >= m.t && c.y - q.cy * c.k + (q.d / 2 + WALL) * c.k <= e.clientHeight - m.b; if (seen(old.b) && !seen(bb)) fit();
+  }, [id, size]);
   // ayarlar açılınca seçili nesne panelin altında kalmasın
   const panel = useStore((q) => q.panel); useEffect(() => { if (!panel) return; const t = setTimeout(() => { const st = useStore.getState(), h = find(st.project, st.sel), m = insets(), W = box.current?.clientWidth ?? 0; if (!h || st.live || h.kind !== 'item') return; const b = itemBlock(st.project, h.v).box, x0 = b[0] * ref.current.k + ref.current.x, x1 = b[2] * ref.current.k + ref.current.x, dx = x1 > W - m.r - 30 ? W - m.r - 30 - x1 : x0 < m.l + 30 ? m.l + 30 - x0 : 0; if (dx) setCam((c) => ({ ...c, x: c.x + dx })); }, 220); return () => clearTimeout(t); }, [panel, sel]);
-  const down = (e: React.PointerEvent) => { if (e.button > 1) return; still.current = true; pan.current.set(e.pointerId, [e.clientX, e.clientY]); try { box.current!.setPointerCapture(e.pointerId); } catch { /* parmak çoktan kalkmış */ } };
+  // Shift ile boş yerden çekince alanın değdiği dolaplar birlikte seçilir
+  const sweep = (q: { a: Vec2; b: Vec2 }) => { const e = box.current!.getBoundingClientRect(), [x0, x1] = [q.a[0], q.b[0]].sort((m, n) => m - n).map((v) => (v - e.left - cam.x) / cam.k) as Vec2, [y1, y0] = [q.a[1], q.b[1]].sort((m, n) => m - n).map((v) => (cam.y - v + e.top) / cam.k) as Vec2, st = useStore.getState(), hit = project.items.filter((i) => (uppers || i.spec.mount !== 'wall') && ((b) => b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0)(itemBlock(project, i).box)).map((i) => i.id), old = picked(st).filter((v) => project.items.some((i) => i.id === v)); st.choose([...new Set([...old, ...hit])]); };
+  const down = (e: React.PointerEvent) => { if (e.button > 1) return; still.current = true; if (e.button === 0 && e.pointerType !== 'touch' && !draw && adds(e)) { setArea({ a: [e.clientX, e.clientY], b: [e.clientX, e.clientY] }); try { box.current!.setPointerCapture(e.pointerId); } catch { /* bırakılmış */ } return; } pan.current.set(e.pointerId, [e.clientX, e.clientY]); try { box.current!.setPointerCapture(e.pointerId); } catch { /* parmak çoktan kalkmış */ } };
   const move = (e: React.PointerEvent) => {
+    if (area) return setArea({ a: area.a, b: [e.clientX, e.clientY] });
     const m = pan.current, a = m.get(e.pointerId); if (!a || locked.current) return; const b: Vec2 = [e.clientX, e.clientY], d: Vec2 = [b[0] - a[0], b[1] - a[1]]; if (still.current && Math.hypot(...d) < 4) return; still.current = false;
     const o = [...m].find(([n]) => n !== e.pointerId)?.[1]; if (o) { const q = box.current!.getBoundingClientRect(), f = Math.hypot(b[0] - o[0], b[1] - o[1]) / Math.max(1, Math.hypot(a[0] - o[0], a[1] - o[1])); zoomAt(f, (b[0] + o[0]) / 2 - q.left, (b[1] + o[1]) / 2 - q.top); setCam((c) => ({ ...c, x: c.x + d[0] / 2, y: c.y + d[1] / 2 })); } else setCam((c) => ({ ...c, x: c.x + d[0], y: c.y + d[1] })); m.set(e.pointerId, b);
   };
-  const up = (e: React.PointerEvent) => { const had = pan.current.delete(e.pointerId); if (had && still.current && e.type === 'pointerup' && !useStore.getState().draw) set({ sel: undefined }); };
-  const names = labels(p), q = find(p, sel), out = outline(r, WALL), b = bounds(r), g = floorOf(p.style.floor), roomy = !draw && (drawer === 'oda' || q?.kind === 'wall' || q?.kind === 'corner'), low = p.items.filter((i) => i.spec.mount !== 'wall'), high = uppers ? p.items.filter((i) => i.spec.mount === 'wall') : [], tops = worktops(p), step = k > 0.16 ? 100 : k > 0.05 ? 500 : 1000, one = (key: string, edge?: 'left' | 'right' | 'turn') => (e: React.PointerEvent) => { e.stopPropagation(); if (e.button !== 0) return; grab(e.nativeEvent, { key, ...(edge ? { edge } : {}) }); if (e.pointerType !== 'touch') set({ sel: key }); }, tap = (key: string) => () => { if (!justDragged()) set({ sel: key }); };
-  const unit = (i: Item) => <Unit key={i.id} p={p} i={i} s={s} k={k} on={i.id === sel} bad={itemProblems(p, i).length > 0} name={names.get(i.id)!} />, item = q?.kind === 'item' ? q.v : undefined, marks = draw ? [] : measures(p, sel, 'plan', !!live);
+  const up = (e: React.PointerEvent) => { if (area) { setArea(undefined); if (e.type === 'pointerup' && Math.hypot(area.b[0] - area.a[0], area.b[1] - area.a[1]) > 5) sweep(area); return; } const had = pan.current.delete(e.pointerId); if (had && still.current && e.type === 'pointerup' && !useStore.getState().draw) set({ sel: undefined }); };
+  const names = labels(p), q = find(p, sel), out = outline(r, WALL), b = bounds(r), g = floorOf(p.style.floor), roomy = !draw && (drawer === 'oda' || q?.kind === 'wall' || q?.kind === 'corner'), low = p.items.filter((i) => i.spec.mount !== 'wall'), high = uppers ? p.items.filter((i) => i.spec.mount === 'wall') : [], tops = worktops(p), step = k > 0.16 ? 100 : k > 0.05 ? 500 : 1000, one = (key: string, edge?: 'left' | 'right' | 'turn') => (e: React.PointerEvent) => { e.stopPropagation(); press(e.nativeEvent, { key, ...(edge ? { edge } : {}) }); }, tapOn = (key: string) => (e: React.MouseEvent) => tap(e.nativeEvent, key);
+  const unit = (i: Item) => <Unit key={i.id} p={p} i={i} s={s} k={k} on={group.includes(i.id)} bad={itemProblems(p, i).length > 0} name={names.get(i.id)!} />, item = q?.kind === 'item' ? q.v : undefined, marks = draw ? [] : measures(p, sel, 'plan', !!live, also);
   return (
     <div className={`tuval plan2 ${draw ? 'cizim' : ''}`} ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       <svg ref={svg} width="100%" height="100%" role="img" aria-label="Mutfağın üstten planı">
@@ -64,24 +72,24 @@ export function Plan() {
         <rect width="100%" height="100%" fill="url(#izgara)" className="noktalar" />
         <g className={draw ? 'soluk' : ''}>
           <path className="zemin" d={path(s, r.pts)} style={{ fill: g.color }} />
-          {walls(r).map((w) => { const n = next(r, w), key = `w:${w}`; return <path key={w} className={`duvar ${sel === key ? 'secili' : ''}`} d={path(s, [r.pts[w]!, r.pts[n]!, out[n]!, out[w]!])} onPointerDown={one(key)} onClick={tap(key)} />; })}
-          {r.columns.map((c) => <path key={c.id} className={`kolon ${sel === c.id ? 'secili' : ''}`} d={path(s, columnBlock(c, 1).p)} onPointerDown={one(c.id)} onClick={tap(c.id)} />)}
+          {walls(r).map((w) => { const n = next(r, w), key = `w:${w}`; return <path key={w} className={`duvar ${sel === key ? 'secili' : ''}`} d={path(s, [r.pts[w]!, r.pts[n]!, out[n]!, out[w]!])} onPointerDown={one(key)} onClick={tapOn(key)} />; })}
+          {r.columns.map((c) => <path key={c.id} className={`kolon ${sel === c.id ? 'secili' : ''}`} d={path(s, columnBlock(c, 1).p)} onPointerDown={one(c.id)} onClick={tapOn(c.id)} />)}
           {tops.map((t, n) => <path key={n} className="tezgah" style={{ fill: finish(p.style.worktop).color }} d={path(s, [at(r, t.wall, t.x0, t.y0), at(r, t.wall, t.x1, t.y0), at(r, t.wall, t.f1, t.y1), at(r, t.wall, t.f0, t.y1)])} />)}
           {low.map(unit)}{high.map(unit)}
           {uppers && lights(p).map((l) => <path key={l.part.key} className="led" d={path(s, [at(r, l.wall, l.x0, l.y - 30), at(r, l.wall, l.x1, l.y - 30)], true)} />)}
           {r.openings.map((o) => { const bad = false; return (
-            <g key={o.id} className={`bosluk ${o.kind} ${sel === o.id ? 'secili' : ''} ${bad ? 'hatali' : ''}`} onPointerDown={one(o.id)} onClick={tap(o.id)}>
+            <g key={o.id} className={`bosluk ${o.kind} ${sel === o.id ? 'secili' : ''} ${bad ? 'hatali' : ''}`} onPointerDown={one(o.id)} onClick={tapOn(o.id)}>
               <path className="delik" d={path(s, block(r, o.wall, o.x, o.x + o.w, -WALL, 0, 0, 1).p)} />
               {o.kind === 'window' ? <path className="cam" d={path(s, block(r, o.wall, o.x, o.x + o.w, -WALL * 0.7, -WALL * 0.3, 0, 1).p)} /> : o.leaf === 'slide' ? <><path className="kanat" d={path(s, block(r, o.wall, o.x, o.x + o.w / 2 + 30, -WALL * 0.45, -WALL * 0.15, 0, 1).p)} /><path className="kanat" d={path(s, block(r, o.wall, o.x + o.w / 2 - 30, o.x + o.w, -WALL * 0.85, -WALL * 0.55, 0, 1).p)} /></> : leaves(r, o).map((l, n) => <g key={n}><path className="yay" d={path(s, [l.hinge, ...l.arc])} /><path className="kanat ince" d={path(s, [l.hinge, l.arc.at(-1)!], true)} /></g>)}
               <path className="tut" d={path(s, block(r, o.wall, o.x, o.x + o.w, -WALL - 6 / k, 10 / k, 0, 1).p)} /></g>); })}
-          {r.utilities.map((u) => { const [x, y] = s(at(r, u.wall, u.x, 0)); return <g key={u.id} className={`tesisat ${sel === u.id ? 'secili' : ''}`} onPointerDown={one(u.id)} onClick={tap(u.id)}><circle cx={x} cy={y} r={15} fill="transparent" /><circle cx={x} cy={y} r={7} fill={UTIL[u.kind]} /></g>; })}
+          {r.utilities.map((u) => { const [x, y] = s(at(r, u.wall, u.x, 0)); return <g key={u.id} className={`tesisat ${sel === u.id ? 'secili' : ''}`} onPointerDown={one(u.id)} onClick={tapOn(u.id)}><circle cx={x} cy={y} r={15} fill="transparent" /><circle cx={x} cy={y} r={7} fill={UTIL[u.kind]} /></g>; })}
           {walls(r).map((w) => { const c = spot(r, w), [x, y] = s(at(r, w, c.x, -WALL / 2)); return !roomy && k * c.len > 24 && <text key={w} className="harf" x={x} y={y}>{wallLetter(w)}</text>; })}
           {marks.map((m) => { if (!m.a || !m.b) return null; const [a, c] = [s([m.a[0], m.a[1]]), s([m.b[0], m.b[1]])]; return <path key={m.k} className="olcucizgi" d={`M${a.join(' ')}L${c.join(' ')}`} />; })}
-          {item && !live && <><Edges p={p} i={item} s={s} k={k} one={one} /></>}
-          {roomy && !live && walls(r).map((w) => { const l = line(r, w), c = spot(r, w), [x, y] = s(at(r, w, c.x, -WALL / 2)), a = (-Math.atan2(l.u[1], l.u[0]) * 180) / Math.PI; return c.len * k > 56 && <g key={`t${w}`} className="tutamak" transform={`translate(${x} ${y}) rotate(${a})`} onPointerDown={one(`w:${w}`)} onClick={tap(`w:${w}`)}><rect x={-22} y={-12} width={44} height={24} fill="transparent" /><rect x={-14} y={-7} width={28} height={14} rx={7} /><path d="M-4 -2.5h8M-4 2.5h8" /></g>; })}
-          {roomy && r.pts.map((v, n) => { const [x, y] = s(v); return <g key={n} className={`kose ${sel === `c:${n}` ? 'secili' : ''}`} onPointerDown={one(`c:${n}`)} onClick={tap(`c:${n}`)}><circle cx={x} cy={y} r={15} fill="transparent" /><circle cx={x} cy={y} r={6.5} /></g>; })}
+          {item && !live && !also.length && <><Edges p={p} i={item} s={s} k={k} one={one} /></>}
+          {roomy && !live && walls(r).map((w) => { const l = line(r, w), c = spot(r, w), [x, y] = s(at(r, w, c.x, -WALL / 2)), a = (-Math.atan2(l.u[1], l.u[0]) * 180) / Math.PI; return c.len * k > 56 && <g key={`t${w}`} className="tutamak" transform={`translate(${x} ${y}) rotate(${a})`} onPointerDown={one(`w:${w}`)} onClick={tapOn(`w:${w}`)}><rect x={-22} y={-12} width={44} height={24} fill="transparent" /><rect x={-14} y={-7} width={28} height={14} rx={7} /><path d="M-4 -2.5h8M-4 2.5h8" /></g>; })}
+          {roomy && r.pts.map((v, n) => { const [x, y] = s(v); return <g key={n} className={`kose ${sel === `c:${n}` ? 'secili' : ''}`} onPointerDown={one(`c:${n}`)} onClick={tapOn(`c:${n}`)}><circle cx={x} cy={y} r={15} fill="transparent" /><circle cx={x} cy={y} r={6.5} /></g>; })}
         </g>
-        {draw && <Draw s={s} k={k} />}
+        {draw && <Draw s={s} k={k} />}{area && <rect className="secimalani" x={Math.min(area.a[0], area.b[0]) - (box.current?.getBoundingClientRect().left ?? 0)} y={Math.min(area.a[1], area.b[1]) - (box.current?.getBoundingClientRect().top ?? 0)} width={Math.abs(area.b[0] - area.a[0])} height={Math.abs(area.b[1] - area.a[1])} />}
       </svg>
       {!project.items.length && !draw && !live && <p className="bos" data-panel={undefined} style={{ left: s([b.cx, b.cy])[0], top: s([b.cx, b.cy])[1] }}>Soldan bir dolabı buraya sürükle</p>}
     </div>

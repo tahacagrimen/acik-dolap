@@ -4,9 +4,9 @@ import { PLINTH_BACK, at, block, bounds, cabinetOf, columnBlock, finish, floorOf
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { DoubleSide, Matrix4, Mesh, NeutralToneMapping, Raycaster, Shape, Vector2, Vector3, type BufferGeometry, type Camera, type ColorRepresentation, type Group, type Intersection, type Object3D } from 'three';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
-import { grab, justDragged } from '../drag.ts';
+import { adds, justDragged, press as hold, tap as touch } from '../drag.ts';
 import { measures } from '../measure.ts';
-import { useShown, useStore } from '../store.ts';
+import { picked, useShown, useStore } from '../store.ts';
 import { follow, insets, view } from '../view.ts';
 import { Boxes, cabinetGeo, floorTexture, woodTexture } from './geometry.ts';
 
@@ -18,19 +18,19 @@ const noRay = () => null, UTIL = { water: '#2b7de0', drain: '#5d6470', power: '#
 interface Origin { x: number; y: number }
 const toWorld = (o: Origin, [x, y, z]: Vec3, v = new Vector3()) => v.set((x - o.x) / 1000, z / 1000, (o.y - y) / 1000), toRoom = (o: Origin, v: Vector3): Vec3 => [v.x * 1000 + o.x, o.y - v.z * 1000, v.y * 1000];
 
-function Mat({ id, ghost }: { id: string; ghost?: boolean }) { const f = finish(id); return <meshStandardMaterial key={`${id}${!!ghost}`} color={f.color} map={f.wood ? woodTexture() : null} roughness={0.55} {...(ghost ? { transparent: true, opacity: 0.14, depthWrite: false } : {})} />; }
+function Mat({ id, ghost, glow }: { id: string; ghost?: boolean; glow?: boolean }) { const f = finish(id); return <meshStandardMaterial key={`${id}${!!ghost}`} color={f.color} emissive="#1f3fd8" emissiveIntensity={glow ? 0.22 : 0} map={f.wood ? woodTexture() : null} roughness={0.55} {...(ghost ? { transparent: true, opacity: 0.14, depthWrite: false } : {})} />; }
 function Lines({ g, c, o = 1 }: { g: BufferGeometry; c: ColorRepresentation; o?: number }) { return <lineSegments geometry={g} raycast={noRay}><lineBasicMaterial color={c} transparent opacity={o} /></lineSegments>; }
-const press = (key: string, o: Origin) => (e: { stopPropagation: () => void; nativeEvent: PointerEvent; point: Vector3 }) => { if (e.nativeEvent.button !== 0) return; e.stopPropagation(); grab(e.nativeEvent, { key, hit: toRoom(o, e.point) }); if (e.nativeEvent.pointerType !== 'touch') useStore.getState().set({ sel: key }); };
-const tap = (key: string) => (e: { stopPropagation: () => void; delta: number }) => { e.stopPropagation(); if (e.delta < 6 && !justDragged()) useStore.getState().set({ sel: key }); };
+const press = (key: string, o: Origin) => (e: { stopPropagation: () => void; nativeEvent: PointerEvent; point: Vector3 }) => { if (e.nativeEvent.button !== 0) return; e.stopPropagation(); hold(e.nativeEvent, { key, hit: toRoom(o, e.point) }); };
+const tap = (key: string) => (e: { stopPropagation: () => void; delta: number; nativeEvent: MouseEvent }) => { e.stopPropagation(); if (e.delta < 6) touch(e.nativeEvent, key); };
 const over = { onPointerOver: (e: { stopPropagation: () => void }) => { e.stopPropagation(); document.body.style.cursor = 'grab'; }, onPointerOut: () => { document.body.style.cursor = ''; } };
 
-const Cabinet = memo(function Cabinet({ item, style, pts, bad, selected, open, origin }: { item: Item; style: Project['style']; pts: Vec2[]; bad: boolean; selected: boolean; open: boolean; origin: Origin }) {
+const Cabinet = memo(function Cabinet({ item, style, pts, bad, selected, glow, open, origin }: { item: Item; style: Project['style']; pts: Vec2[]; bad: boolean; selected: boolean; glow: boolean; open: boolean; origin: Origin }) {
   const front = frontOf(style, item), c = cabinetOf({ style }, item.spec), g = cabinetGeo(c), m = useMemo(() => new Matrix4().set(...itemFrame({ pts }, item), 0, 0, 0, 1), [pts, item]), line = bad ? '#c4281c' : selected ? '#1f3fd8' : '#20252d', o = selected || bad ? 1 : 0.22;
   return (
     <group matrixAutoUpdate={false} matrix={m} onPointerDown={press(item.id, origin)} onClick={tap(item.id)} onDoubleClick={(e) => { e.stopPropagation(); useStore.getState().set({ panel: true }); }} {...over}>
-      <mesh geometry={g.body} castShadow receiveShadow><Mat id={style.carcass} /></mesh><Lines g={g.bodyLines} c={line} o={o} />
-      <mesh geometry={g.front} castShadow={!open} receiveShadow><Mat id={front} ghost={open} /></mesh><Lines g={g.frontLines} c={line} o={open ? 0.35 : o} />
-      <mesh geometry={g.cover} castShadow receiveShadow><Mat id={front} /></mesh><Lines g={g.coverLines} c={line} o={o} />
+      <mesh geometry={g.body} castShadow receiveShadow><Mat id={style.carcass} glow={glow} /></mesh><Lines g={g.bodyLines} c={line} o={o} />
+      <mesh geometry={g.front} castShadow={!open} receiveShadow><Mat id={front} ghost={open} glow={glow} /></mesh><Lines g={g.frontLines} c={line} o={open ? 0.35 : o} />
+      <mesh geometry={g.cover} castShadow receiveShadow><Mat id={front} glow={glow} /></mesh><Lines g={g.coverLines} c={line} o={o} />
       <mesh geometry={g.light} castShadow receiveShadow><meshStandardMaterial color="#dfe2e5" roughness={0.35} metalness={0.25} /></mesh><Lines g={g.lightLines} c={line} o={o} />
       {!open && <mesh geometry={g.metal} castShadow><meshStandardMaterial color="#b4bac0" roughness={0.28} metalness={0.7} /></mesh>}
       <mesh geometry={g.dark} castShadow><meshStandardMaterial color="#1c1f24" roughness={0.3} /></mesh>
@@ -85,7 +85,8 @@ function Extras({ p, evening, origin }: { p: Project; evening: boolean; origin: 
 /** Plana geçip dönünce kamera kaldığı yerde olsun */
 let kept: { id: string; from: Vec3; to: Vec3 } | undefined;
 /** Kameranın baktığı yer. Panellerin örttüğü alan düşülür, oda boş alanın ortasında kalır. */
-function Rig({ origin, id }: { origin: Origin; id: string }) {
+function Rig({ origin, id, onReady }: { origin: Origin; id: string; onReady: () => void }) {
+  const drawn = useRef(false);
   const ctl = useRef<ComponentRef<typeof CameraControls>>(null), { camera, gl, size, scene, invalidate } = useThree(), room = () => useStore.getState().project.room, drawer = useStore((s) => s.drawer), panel = useStore((s) => s.panel && !!s.sel);
   const home = (smooth: boolean) => {
     const c = ctl.current; if (!c) return; const p = useStore.getState().project, b = bounds(p.room), m = insets(), W = size.width - m.l - m.r, H = size.height - m.t - m.b, load = new Map<Wall, number>(); for (const i of p.items) if (i.off === undefined) load.set(i.wall, (load.get(i.wall) ?? 0) + i.spec.W); const main = [...load].sort((x, y) => y[1] - x[1])[0]?.[0] ?? 0, n = line(p.room, main).n, side = [...load].filter(([w]) => w !== main).reduce((s, [w, v]) => { const k = line(p.room, w).n; return s + (k[0] * n[1] - k[1] * n[0]) * v; }, 0), a = Math.atan2(n[1], n[0]) + (side > 0 ? -1 : 1) * 0.5, R = Math.hypot(b.w, b.d, p.room.h * 0.7) / 2000, half = Math.tan((38 * Math.PI) / 360) * Math.min(1, W / Math.max(1, H)) * (H / size.height), d = (R * (W < 500 ? 1.1 : 1.02)) / half + 0.2, e = 0.52;
@@ -104,21 +105,21 @@ function Rig({ origin, id }: { origin: Origin; id: string }) {
   }, [id, origin]);
   // açık paneller kadar kaydırılmış bakış
   useEffect(() => { const t = setTimeout(() => { const m = insets(), c = camera as { setViewOffset?: (...a: number[]) => void }; c.setViewOffset?.(size.width, size.height, (m.r - m.l) / 2, (m.b - m.t) / 2, size.width, size.height); invalidate(); }, 30); return () => clearTimeout(t); }, [size, camera, drawer, panel]);
-  useFrame(() => follow());
+  useFrame(() => { follow(); if (!drawn.current) { drawn.current = true; requestAnimationFrame(onReady); } });
   return <CameraControls ref={ctl} makeDefault smoothTime={0.22} draggingSmoothTime={0.06} minDistance={0.7} maxDistance={22} maxPolarAngle={Math.PI / 2 - 0.02} dollyToCursor />;
 }
-function Content() {
-  const { id, project, sel, live, open, uppers, evening } = useStore(), p = useShown(), r = p.room, origin = useMemo((): Origin => { const b = bounds(project.room); return { x: b.cx, y: b.cy }; }, [id]), items = uppers ? p.items : p.items.filter((i) => i.spec.mount !== 'wall'), shown = uppers ? p : { ...p, items }, marks = measures(p, sel, 'uc', !!live), b = bounds(r), S = Math.max(b.w, b.d) / 1000 + 1.5, sun = toWorld(origin, [b.cx - 1600, b.cy - 2600, 5600]), aim = toWorld(origin, [b.cx, b.cy, 600]), target = useRef<Group>(null), [, ready] = useState(0); useEffect(() => ready(1), []);
+function Content({ onReady }: { onReady: () => void }) {
+  const { id, project, sel, also, live, open, uppers, evening } = useStore(), group = picked({ sel, also }), p = useShown(), r = p.room, origin = useMemo((): Origin => { const b = bounds(project.room); return { x: b.cx, y: b.cy }; }, [id]), items = uppers ? p.items : p.items.filter((i) => i.spec.mount !== 'wall'), shown = uppers ? p : { ...p, items }, marks = measures(p, sel, 'uc', !!live, also), b = bounds(r), S = Math.max(b.w, b.d) / 1000 + 1.5, sun = toWorld(origin, [b.cx - 1600, b.cy - 2600, 5600]), aim = toWorld(origin, [b.cx, b.cy, 600]), target = useRef<Group>(null), [, ready] = useState(0); useEffect(() => ready(1), []);
   return (
     <>
-      <color attach="background" args={[evening ? '#20252e' : '#e6e8ec']} /><Rig origin={origin} id={id} />
+      <color attach="background" args={[evening ? '#20252e' : '#e6e8ec']} /><Rig origin={origin} id={id} onReady={onReady} />
       <Environment resolution={128} frames={1} environmentIntensity={evening ? 0.2 : 0.55} key={String(evening)}><color attach="background" args={['#ffffff']} /><Lightformer intensity={2} position={[0, 6, 0]} scale={[9, 9, 1]} rotation-x={Math.PI / 2} /><Lightformer intensity={1.2} position={[-6, 2, 3]} scale={[5, 4, 1]} rotation-y={Math.PI / 2} color="#dfe9ff" /><Lightformer intensity={0.8} position={[6, 2, 3]} scale={[5, 4, 1]} rotation-y={-Math.PI / 2} color="#fff0dc" /></Environment>
       <hemisphereLight args={['#ffffff', '#cfc6b6', evening ? 0.42 : 0.95]} />
       <group ref={target} position={aim} /><directionalLight position={sun} {...(target.current ? { target: target.current } : {})} color={evening ? '#8fa6d8' : '#fff7ea'} intensity={evening ? 0.4 : 1.75} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0003} shadow-normalBias={0.02} shadow-camera-left={-S} shadow-camera-right={S} shadow-camera-top={S} shadow-camera-bottom={-S} />
       <group position={[-origin.x / 1000, 0, origin.y / 1000]} rotation={[-Math.PI / 2, 0, 0]} scale={0.001}>
         <Floor r={r} id={p.style.floor} /><Walls r={r} paint={paintOf(p.style.paint).color} origin={origin} sel={sel} /><Extras p={shown} evening={evening} origin={origin} />
         {r.columns.map((c) => <group key={c.id} onPointerDown={press(c.id, origin)} onClick={tap(c.id)} {...over}><Post c={columnBlock(c, r.h)} on={sel === c.id} paint={paintOf(p.style.paint).color} /></group>)}
-        {items.map((i) => <Cabinet key={i.id} item={i} style={p.style} pts={r.pts} bad={itemProblems(p, i).length > 0} selected={i.id === sel} open={open} origin={origin} />)}
+        {items.map((i) => <Cabinet key={i.id} item={i} style={p.style} pts={r.pts} bad={itemProblems(p, i).length > 0} selected={group.includes(i.id)} glow={also.length > 0 && group.includes(i.id)} open={open} origin={origin} />)}
         {marks.map((m) => m.a && m.b && <Line key={m.k} points={[m.a, m.b]} color="#1f3fd8" lineWidth={1.6} raycast={noRay} depthTest={false} transparent />)}
       </group>
     </>
@@ -126,6 +127,6 @@ function Content() {
 }
 function Post({ c, on, paint }: { c: Block; on: boolean; paint: string }) { const g = useMemo(() => { const b = new Boxes().prism(c.p, c.z0, c.z1); return { m: b.build(), l: b.lines() }; }, [JSON.stringify(c)]); return <><mesh geometry={g.m} castShadow receiveShadow><meshStandardMaterial color={paint} roughness={0.95} /></mesh><Lines g={g.l} c={on ? '#1f3fd8' : '#20252d'} o={on ? 1 : 0.35} /></>; }
 export function Scene({ shown }: { shown: boolean }) {
-  const set = useStore((s) => s.set), from = useRef<[number, number]>([0, 0]);
-  return <div className="tuval" style={shown ? {} : { visibility: 'hidden' }}><Canvas shadows="percentage" frameloop={shown ? 'demand' : 'never'} dpr={[1, 2]} camera={{ fov: 38, near: 0.05, far: 80, position: [0, 3, 6] }} gl={{ toneMapping: NeutralToneMapping, toneMappingExposure: 1 }} aria-label="Mutfağın 3 boyutlu görünümü" onPointerDownCapture={(e) => { from.current = [e.clientX, e.clientY]; }} onPointerMissed={(e) => { if (Math.hypot(e.clientX - from.current[0], e.clientY - from.current[1]) < 5 && !justDragged()) set({ sel: undefined }); }}>{shown && <Content />}</Canvas></div>;
+  const set = useStore((s) => s.set), from = useRef<[number, number]>([0, 0]), [ready, setReady] = useState(false);
+  return <div className="tuval" style={shown ? {} : { visibility: 'hidden' }}><Canvas shadows="percentage" frameloop={shown ? 'demand' : 'never'} dpr={[1, 2]} camera={{ fov: 38, near: 0.05, far: 80, position: [0, 3, 6] }} gl={{ toneMapping: NeutralToneMapping, toneMappingExposure: 1 }} aria-label="Mutfağın 3 boyutlu görünümü" onPointerDownCapture={(e) => { from.current = [e.clientX, e.clientY]; }} onPointerMissed={(e) => { if (Math.hypot(e.clientX - from.current[0], e.clientY - from.current[1]) < 5 && !justDragged() && !adds(e)) set({ sel: undefined }); }}>{shown && <Content onReady={() => setReady(true)} />}</Canvas>{!ready && <p className="bekle orta2">3D sahne hazırlanıyor…</p>}</div>;
 }

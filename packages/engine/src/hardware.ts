@@ -6,6 +6,8 @@ export const HINGE = { cup: 22.5, cupDepth: 13, plate: 37 } as const;
 /** Tas vidalarının düzeni: dy tas merkezinden kapak boyunca, dx kapak içine doğru */
 export const CUP_SCREWS: Record<HingeCup, { dy: number; dx: number } | undefined> = { '45x9.5': { dy: 22.5, dx: 9.5 }, '48x6': { dy: 24, dx: 6 }, '52x5.5': { dy: 26, dx: 5.5 }, none: undefined };
 export const CUP_NAMES: Record<HingeCup, string> = { '45x9.5': '45 / 9,5 mm', '48x6': '48 / 6 mm', '52x5.5': '52 / 5,5 mm', none: 'Vida deliği açma' };
+/** Üreticilerin kendi sayfalarında yazan düzenler; aynı markanın başka modeli farklı olabilir */
+export const CUP_FITS: Record<HingeCup, string> = { '45x9.5': 'Blum ve Grass’ın vidalı menteşelerinde, Hettich’in TB yazanlarında bu düzen var.', '48x6': 'Hettich’in TS yazan ve Häfele’nin 48/6 menteşelerinde bu düzen var.', '52x5.5': 'Hettich’in TH yazan menteşelerinde bu düzen var.', none: 'Yalnız Ø35 tas yuvası açılır, vida yerini kendin işaretlersin.' };
 export const SHELF_PIN = { d: 5, depth: 12 } as const;
 /** Yandan takılan 45 mm teleskopik rayın genel ölçüleri. Üreticiye göre değişir. */
 export const SLIDE = { height: 46, lengths: [250, 300, 350, 400, 450, 500, 550] } as const;

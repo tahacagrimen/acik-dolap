@@ -7,3 +7,4 @@ export * from './auto.ts';
 export * from './plan2d.ts';
 export * from './shape.ts';
 export * from './drag.ts';
+export * from './group.ts';

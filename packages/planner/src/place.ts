@@ -1,4 +1,4 @@
-import { DEFAULT_MATERIAL, buildCabinet, limitsOf, moduleDef, type Cabinet, type CabinetSpec, type Material, type ModuleType, type Vec2 } from '@acik-dolap/engine';
+import { COVER_MIN, DEFAULT_MATERIAL, buildCabinet, limitsOf, moduleDef, type Cabinet, type CabinetSpec, type Material, type ModuleType, type Vec2 } from '@acik-dolap/engine';
 import { FRONT_DEPTH, WALL_Z, at, angleOf, block, bounds, clip, columnBlock, corner, fits, freeWall, hasHob, hasPlinth, hasTop, itemBlock, line, nearWalls, next, openSpans, overlap, prev, range, square, swing, toWall, wallLength, walls, type Block, type Item, type Project, type Room, type Wall } from './room.ts';
 
 export const material = (p: Pick<Project, 'style'>): Material => { const s = p.style; return { ...DEFAULT_MATERIAL, t: s.t, tFront: s.tFront, handle: s.handle, leg: s.leg, fit: s.fit }; };
@@ -220,7 +220,7 @@ export function fillerFor(g: Gap, id = uid('f')): Item { const s = moduleDef('fi
 export type Side = 'left' | 'right';
 /** Odadan görünen, komşusu ya da duvarı olmayan yanlar */
 export function exposed(p: Project, i: Item): Side[] {
-  if (i.spec.space) return [];
+  if (i.spec.space || p.style.tFront < COVER_MIN) return [];
   const L = wallLength(p.room, i.wall), z1 = i.z + i.spec.H;
   const shut = (x: number, left: boolean) => (i.off === undefined && (left ? x < 30 && square(p.room, i.wall) : x > L - 30 && square(p.room, next(p.room, i.wall)))) || p.items.some((k) => k !== i && sameRow(k, i) && Math.abs((left ? k.x + k.spec.W : k.x) - x) < 5 && k.spec.D > i.spec.D - 60 && (high(k) ? k.z : 0) <= Math.max(i.z, p.style.leg) + 5 && k.z + k.spec.H >= z1 - 5);
   return (['left', 'right'] as const).filter((s) => !i.spec.covers?.[s] && i.spec.blind?.side !== s && !shut(s === 'left' ? i.x : i.x + i.spec.W, s === 'left'));

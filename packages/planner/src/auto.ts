@@ -1,4 +1,4 @@
-import { moduleDef, type CabinetSpec, type ModuleType } from '@acik-dolap/engine';
+import { COVER_MIN, moduleDef, type CabinetSpec, type ModuleType } from '@acik-dolap/engine';
 import { FRONT_DEPTH, block, clip, columnBlock, hasHob, next, openSpans, prev, range, square, subtract, toWall, wallLength, walls, type Item, type Project, type Vec2, type Wall } from './room.ts';
 import { HOOD_GAP, finishUp, itemProblems, mountZ, orient, problems } from './place.ts';
 
@@ -94,7 +94,8 @@ function build(room: Project, o: AutoOptions, main: Wall, sides: Wall[]): Projec
 function fill(p: Project, put: (t: ModuleType, w: Wall, x: number, W?: number, f?: (i: Item) => void) => boolean, wall: Wall, [x0, x1]: Span, slots: Slot[], sinkWall: boolean, tight: boolean) {
   const isTall = (s?: Slot) => s === 'fridge' || s === 'tallOven', tF = p.style.tFront;
   /** Boy dolabının alçak komşuya ya da solo buzdolabına bakan yanı üstte açıkta kalır */
-  const bare = (i: number, l: Slot[]) => ({ left: i > 0 && !isTall(l[i - 1]), right: i < l.length - 1 && !isTall(l[i + 1]) });
+  // ince kapak levhasından görünen panel yapılmaz
+  const bare = (i: number, l: Slot[]) => (tF < COVER_MIN ? { left: false, right: false } : { left: i > 0 && !isTall(l[i - 1]), right: i < l.length - 1 && !isTall(l[i + 1]) });
   const W = (s: Slot, i: number, l: Slot[]) => (s === 'flex' ? 0 : moduleDef(s).create().W + (isTall(s) ? (Number(bare(i, l).left) + Number(bare(i, l).right)) * tF : 0)), sum = (l: Slot[]) => l.reduce((a, s, i) => a + W(s, i, l), 0), keep = ['sink', 'oven', 'range', 'drawer', 'fridge', 'fridgeFree', 'tallOven', 'dishwasher'];
   let list = [...slots], F = x1 - x0 - sum(list);
   while (F < 0) { const drop = [...list].filter((s) => s !== 'flex').sort((a, b) => keep.indexOf(b) - keep.indexOf(a))[0]; if (!drop) return; list = list.filter((s) => s !== drop); F = x1 - x0 - sum(list); }

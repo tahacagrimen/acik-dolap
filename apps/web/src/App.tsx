@@ -69,9 +69,9 @@ export function App() {
     const f = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement, st = useStore.getState(); if (e.key === 'Escape' && cancelDrag()) { e.preventDefault(); return; } if (t.closest('input,select,textarea,dialog')) return; const m = e.metaKey || e.ctrlKey, k = e.key.toLowerCase(); if (st.live || st.draw) return;
       if (m && k === 'z') { e.preventDefault(); if (e.shiftKey) st.redo(); else st.undo(); return; } if (m && k === 'y') { e.preventDefault(); st.redo(); return; } if (st.screen !== 'tasarim') return;
-      if (!m && k === 'p') return st.set({ mode: 'plan' }); if (!m && k === '3') return st.set({ mode: 'uc' }); const q = find(st.project, st.sel); if (!q) return;
+      if (!m && k === 'p') return st.set({ mode: 'plan' }); if (!m && k === '3') return st.set({ mode: 'uc' }); if (m && k === 'a') { e.preventDefault(); return st.choose(st.project.items.map((i) => i.id)); } if (e.key === 'Escape' && st.multi) return st.set({ multi: false }); const q = find(st.project, st.sel); if (!q) return;
       if (e.key === 'Escape') return st.set({ sel: undefined }); if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); return st.remove(); } if (m && k === 'd') { e.preventDefault(); return st.duplicate(); } if (!m && k === 'r') return st.spin();
-      const step = e.shiftKey ? 100 : 10, dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0, dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0; if (!dx && !dy) return; e.preventDefault();
+      const step = e.shiftKey ? 100 : 10, dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0, dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0; if (!dx && !dy) return; e.preventDefault(); if (st.also.length) return st.nudge(dx, dy);
       if (q.kind === 'item') { const i = q.v; if (isFree(i.wall)) st.moveItem(i.id, i.x + dx, i.off! + dy); else if (dx) st.moveItem(i.id, i.x + dx); else if (i.spec.mount === 'wall') st.edit((n) => { n.items.find((v) => v.id === i.id)!.z = Math.max(0, Math.min(n.room.h - i.spec.H, i.z - dy)); }); }
     };
     addEventListener('keydown', f); return () => removeEventListener('keydown', f);

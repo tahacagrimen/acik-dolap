@@ -4,7 +4,7 @@
 
 - [ ] Deneme köşesini, sonra tek bir alt dolabı kesip kurmak, sapmaları ölçmek
 - [ ] Vida çekme ve asılı yük testi
-- [x] Menteşe tası ve ray için ölçü seçimi
+- [x] Menteşe tası ve ray için ölçü seçimi, menteşe düzeninin yanında o düzeni kullanan markalar
 - [ ] Yaygın marka ve modeller için hazır ray ve menteşe listesi
 
 ## Tasarım
@@ -19,7 +19,7 @@
 - [x] Planda ve 3D'de sürükle bırak: dolap, kapı, pencere, kolon, tesisat
 - [x] Üst dolap altına LED çıtası
 - [x] Üst dolaplara ya da tek dolaba ayrı kapak rengi
-- [ ] Birden çok dolabı birlikte seçip taşıma
+- [x] Birden çok dolabı birlikte seçip taşıma, eşitleme, boyama
 - [ ] Eğimli tavan
 
 ## Üretim
@@ -27,6 +27,7 @@
 - [x] Makine profilleri: ilerleme, devir, geçiş derinliği
 - [x] Yalnız seçilen dolapları üretme
 - [x] Artan parçaları sonraki işte kullanma
+- [x] Levha sayısını azaltan sıkı yerleştirme
 - [x] Adım adım 3D kurulum ve onu açan etiket QR'ı
 - [ ] Çerçeveli kapak (dış yüz işleneceği için ayrı akış ister)
 
