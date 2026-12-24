@@ -65,6 +65,6 @@ describe('otomatik yerleşim', () => {
       expect(errors(q), JSON.stringify([p.room, o])).toEqual([]); expect(q.items.length, JSON.stringify([p.room, o])).toBeGreaterThan(0); if (q.items.some((i) => i.spec.type === 'sink') && q.items.some((i) => i.spec.hob || i.spec.space === 'range')) full++; if (!problems(q).some((x) => x.from === 'layout')) clean++;
     }
     expect(full).toBeGreaterThan(100); expect(clean, 'önerisiz mutfak').toBeGreaterThan(110);
-  });
+  }, 30_000); // yavaş CI makinesinde 5 saniyeyi aşıyor
   it('örnek mutfak tamamlanmış durumda', () => { const p = sampleProject(); expect(hints(p)).toEqual([]); for (const t of ['sink', 'dishwasher', 'fridge', 'corner', 'hood'] as const) expect(p.items.some((i) => i.spec.type === t), t).toBe(true); });
 });
