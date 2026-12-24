@@ -3,6 +3,7 @@ import { DEFAULT_MATERIAL, LIMITS, MODULES, buildCabinet, type CabinetSpec, type
 import { checkCabinet, loadKernel, type Kernel } from '../src/index.ts';
 
 /** Kuralların izin verdiği her dolap geometri denetiminden de geçmeli. ADET ve TOHUM ortam değişkeniyle büyütülebilir. */
+const BODIES = MODULES.filter((d) => !d.create().space);
 const N = Number(process.env.ADET ?? 60), SEED = Number(process.env.TOHUM ?? 1);
 let k: Kernel;
 beforeAll(async () => { k = await loadKernel(); });
@@ -11,14 +12,16 @@ function rng(a: number) { return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.
 it(`${N} rastgele dolap`, { timeout: 120_000 }, () => {
   const r = rng(SEED), int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1)), pick = <T,>(v: readonly T[]) => v[int(0, v.length - 1)]!;
   let done = 0, tried = 0; const why = new Map<string, number>(); const bad: string[] = [];
-  const zone = (h: Zone['h']): Zone => { const kind = pick(['door', 'drawers', 'open'] as const); return kind === 'door' ? { kind, h, doors: pick([1, 2]), hinge: pick(['left', 'right']), shelves: int(0, 4) } : kind === 'drawers' ? { kind, h, drawers: int(1, 5) } : { kind, h, shelves: int(0, 4) }; };
+  const zone = (h: Zone['h']): Zone => { const kind = pick(['door', 'drawers', 'open'] as const); return kind === 'door' ? { kind, h, doors: pick([1, 2]), hinge: pick(['left', 'right']), shelves: int(0, 4) } : kind === 'drawers' ? { kind, h, drawers: int(1, 5), split: pick(['equal', 'topSmall'] as const) } : { kind, h, shelves: int(0, 4) }; };
   while (done < N && tried++ < N * 40) {
-    const s: CabinetSpec = pick(MODULES).create(), l = LIMITS[s.mount]; s.W = int(l.W[0], l.W[1]); s.D = int(l.D[0], l.D[1]); s.H = int(l.H[0], l.H[1]);
-    if (s.type !== 'corner' && s.type !== 'fridge' && s.type !== 'oven') { const n = int(1, s.mount === 'tall' ? 4 : 2), auto = int(0, n - 1); s.zones = Array.from({ length: n }, (_, i) => zone(i === auto ? 'auto' : int(80, 700))); }
-    if (s.type === 'corner') s.blind = { side: pick(['left', 'right']), w: int(300, 700) };
+    const s: CabinetSpec = pick(BODIES).create(), l = LIMITS[s.mount]; s.W = int(l.W[0], l.W[1]); s.D = int(l.D[0], l.D[1]); s.H = int(l.H[0], l.H[1]);
+    if (!s.blind && !['fridge', 'oven', 'tallOven'].includes(s.type)) { const n = int(1, s.mount === 'tall' ? 4 : 2), auto = int(0, n - 1); s.zones = Array.from({ length: n }, (_, i) => zone(i === auto ? 'auto' : int(80, 700))); }
+    if (s.blind) s.blind = { side: pick(['left', 'right']), w: int(300, 700) };
+    if (s.mount === 'base') s.hob = r() < 0.3;
+    s.covers = { left: r() < 0.3, right: r() < 0.3, back: s.mount === 'base' && r() < 0.3 };
     if (s.blind) s.zones = [{ kind: 'door', h: 'auto', doors: 1, hinge: s.blind.side === 'left' ? 'right' : 'left', shelves: int(0, 3) }];
-    if (s.backCutout) s.backCutout.w = s.W - 30 - 240;
-    const t = pick([17, 17.5, 18, 18.4, 18.6]), c = buildCabinet(s, { ...DEFAULT_MATERIAL, t });
+    if (s.backCutout) s.backCutout.w = s.W - 30 - 240 - (s.covers.left ? 18 : 0) - (s.covers.right ? 18 : 0);
+    const t = pick([17, 17.5, 18, 18.4, 18.6]), c = buildCabinet(s, { ...DEFAULT_MATERIAL, t, tFront: pick([16, 18]), fit: { ...DEFAULT_MATERIAL.fit, hingeCup: pick(['45x9.5', '48x6', '52x5.5', 'none'] as const) } });
     const err = c.notices.filter((n) => n.level === 'error'); if (err.length) { for (const e of err) why.set(e.code === 'ops' ? e.text.slice(0, 70) : e.code, (why.get(e.code) ?? 0) + 1); continue; }
     done++; const q = checkCabinet(k, c, { motionStep: 4 }), p = [...q.clashes, ...q.driver, ...q.motion].map((x) => `${x.a} × ${x.b} = ${x.volume.toFixed(1)}`);
     if (q.maxPilotOffset > 1.75) p.push(`pilot ${q.maxPilotOffset.toFixed(2)}`); if (q.minTip < t - 13.4) p.push(`uç ${q.minTip}`); if (q.outside.length) p.push(...q.outside);

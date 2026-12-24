@@ -1,4 +1,4 @@
-import { apply, axis, type Cabinet, type Instance, type Mat, type Part, type Vec3 } from '@acik-dolap/engine';
+import { apply, axis, bodyOf, type Cabinet, type Instance, type Mat, type Part, type Vec3 } from '@acik-dolap/engine';
 import { BufferAttribute, BufferGeometry, CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
 
 /** Kutuları tek geometride birleştirir: dolap başına birkaç çizim çağrısı yeter. */
@@ -19,7 +19,7 @@ export class Boxes {
   build() { const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(this.nrm), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(this.uv), 2)); g.computeBoundingSphere(); g.computeBoundingBox(); return g; }
   lines() { const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(this.edge), 3)); g.computeBoundingSphere(); return g; }
 }
-export interface CabinetGeo { body: BufferGeometry; bodyLines: BufferGeometry; front: BufferGeometry; frontLines: BufferGeometry; metal: BufferGeometry; dark: BufferGeometry }
+export interface CabinetGeo { body: BufferGeometry; bodyLines: BufferGeometry; front: BufferGeometry; frontLines: BufferGeometry; metal: BufferGeometry; dark: BufferGeometry; /** kapak renginde, kapaklar gizlenince de duran paneller */ cover: BufferGeometry; coverLines: BufferGeometry; /** beyaz eşya gövdesi */ light: BufferGeometry; lightLines: BufferGeometry }
 const cache = new WeakMap<Cabinet, CabinetGeo>();
 /** Kulp, kapaktaki delik yerlerinden üretilir: görünen kulp, delinecek yerdedir. */
 function handles(b: Boxes, c: Cabinet, parts: Map<string, Part>) {
@@ -33,12 +33,23 @@ function handles(b: Boxes, c: Cabinet, parts: Map<string, Part>) {
 }
 export function cabinetGeo(c: Cabinet): CabinetGeo {
   let g = cache.get(c); if (g) return g;
-  const parts = new Map(c.parts.map((p) => [p.key, p])), body = new Boxes(), front = new Boxes(), metal = new Boxes(), dark = new Boxes(), put = (b: Boxes, i: Instance) => { const p = parts.get(i.part)!; b.add(i.m, p.size, p.grain); };
-  for (const i of c.instances) put(i.group === 'front' ? front : body, i);
+  const parts = new Map(c.parts.map((p) => [p.key, p])), body = new Boxes(), front = new Boxes(), metal = new Boxes(), dark = new Boxes(), cover = new Boxes(), light = new Boxes(), put = (b: Boxes, i: Instance) => { const p = parts.get(i.part)!; b.add(i.m, p.size, p.grain); };
+  for (const i of c.instances) put(i.group === 'cover' ? cover : i.group === 'front' ? front : body, i);
   handles(metal, c, parts);
-  const { W, D, mount } = c.spec; if (mount !== 'wall') for (const x of W > 800 ? [60, W / 2, W - 60] : [60, W - 60]) for (const y of [80, D - 70]) dark.box([x - 18, y - 18, -100], [x + 18, y + 18, 8]);
-  for (const q of c.ghosts) if (q.kind === 'oven') { const [x, y, z] = q.at, [w, d, h] = q.size; dark.box([x, y, z], [x + w, y + d, z + h]); metal.box([x + 50, y - 38, z + h - 118], [x + w - 50, y - 28, z + h - 106]).box([x + 60, y - 38, z + h - 118], [x + 70, y, z + h - 106]).box([x + w - 70, y - 38, z + h - 118], [x + w - 60, y, z + h - 106]); }
-  g = { body: body.build(), bodyLines: body.lines(), front: front.build(), frontLines: front.lines(), metal: metal.build(), dark: dark.build() }; cache.set(c, g); return g;
+  const { left, W, D } = bodyOf(c.spec, c.mat), F = -22;
+  if (c.spec.mount !== 'wall' && !c.spec.space) for (const x of W > 800 ? [60, W / 2, W - 60] : [60, W - 60]) for (const y of [80, D - 70]) dark.box([left + x - 18, y - 18, -c.mat.leg], [left + x + 18, y + 18, 8]);
+  const grip = (x0: number, x1: number, y: number, z: number) => metal.box([x0, y - 38, z], [x1, y - 28, z + 12]).box([x0 + 10, y - 38, z], [x0 + 20, y, z + 12]).box([x1 - 20, y - 38, z], [x1 - 10, y, z + 12]);
+  for (const q of c.ghosts) {
+    const [x, y, z] = q.at, [w, d, h] = q.size, X = x + w, Y = y + d, Z = z + h;
+    if (q.kind === 'oven') { dark.box(q.at, [X, Y, Z]); grip(x + 50, X - 50, y, Z - 118); }
+    else if (q.kind === 'range') { light.box(q.at, [X, Y, Z]); dark.box([x + 40, y - 3, z + 190], [X - 40, y, Z - 190]).box([x + 10, y + 10, Z], [X - 10, Y - 10, Z + 6]); grip(x + 50, X - 50, y, Z - 165); for (let k = 0; k < 5; k++) metal.box([x + w * (0.18 + k * 0.16) - 14, y - 18, Z - 92], [x + w * (0.18 + k * 0.16) + 14, y, Z - 64]); }
+    else if (q.kind === 'washer') { light.box(q.at, [X, Y, Z]); const cx = x + w / 2, cz = z + h * 0.45; dark.box([cx - 165, y - 4, cz - 165], [cx + 165, y, cz + 165]); metal.box([X - 110, y - 12, Z - 90], [X - 60, y, Z - 40]); }
+    else if (q.kind === 'dishwasher') { dark.box([x, 90, z], [X, Y, 0]); /* önünden baza geçer */ if (c.spec.panel) dark.box([x, y + 4, 0], [X, Y, Z]); else { light.box([x, y, 0], [X, Y, Z]); grip(x + 60, X - 60, y, Z - 90); } }
+    else if (q.kind === 'hood') light.box(q.at, [X, Y, Z]);
+    else if (c.spec.space === 'fridge') { light.box([x, y, z + 20], [X, Y, z + h * 0.36]).box([x, y, z + h * 0.36 + 6], [X, Y, Z]); for (const [a, b] of [[z + h * 0.2, z + h * 0.34], [z + h * 0.38, z + h * 0.58]] as const) metal.box([X - 62, y + F, a], [X - 48, y, b]); }
+    else light.box([x + 6, y + 24, z + 6], [X - 6, Y, Z]);
+  }
+  g = { body: body.build(), bodyLines: body.lines(), front: front.build(), frontLines: front.lines(), metal: metal.build(), dark: dark.build(), cover: cover.build(), coverLines: cover.lines(), light: light.build(), lightLines: light.lines() }; cache.set(c, g); return g;
 }
 let wood: CanvasTexture | undefined;
 /** Ahşap deseni: açık tonlu çizgiler, malzeme rengiyle çarpılır. Dış dosya gerekmez. */

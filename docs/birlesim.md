@@ -21,6 +21,10 @@ Gövde ve çekmecelerin hepsinde kullanılan, yalnız vidayla kurulan birleşim.
 
 Vida: 4×30 mm, havşa başlı sunta vidası. **Daha uzun vida kullanma:** dış yüzü patlatır.
 
+Üstü açık dolaplarda (evye, fırın, ocak) üst panelin yerini önde dik duran 90 mm'lik bir kuşak alır. Aynı kanal, aynı yuva ve aynı vidayla bağlanır.
+
+Görünen yan panel birleşime karışmaz: hazır gövdeye dışarıdan dayanır, 4×30 vidayla içeriden sıkılır.
+
 ## Neden böyle
 
 - **Kolay kurulum:** parça yuvaya girince yerini bulur. Tek vida, tek alet.
@@ -37,6 +41,8 @@ Vida: 4×30 mm, havşa başlı sunta vidası. **Daha uzun vida kullanma:** dış
 | 18 mm kontrplak | Geometri aynı. Kalınlık değişken, mutlaka ölç |
 
 Yuva genişliği = ölçülen kalınlık + 0,3 mm. Bu yüzden levhayı kumpasla ölçüp değeri uygulamaya gir. Geometri 17–18,6 mm aralığında denetlendi.
+
+Asıl levhadan önce `deneme-kosesi` dosyalarını kes: bir yan, bir taban ve bir arkadan oluşan küçük köşe, yuvanın sıkılığını ve vidanın oturuşunu gösterir.
 
 ## Hesabın durumu
 

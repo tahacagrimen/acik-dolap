@@ -20,10 +20,11 @@ Açık Dolap tek bir statik sitedir. Tasarım, hesap ve dosya üretimi kullanıc
 
 ## Veri akışı
 
-1. `Project` tek doğruluk kaynağıdır: oda, dolapların yeri ve `CabinetSpec`, renk ve kulp seçimi. Küçük bir JSON'dur; tarayıcıda, dosyada ya da paylaşım bağlantısında taşınır.
+1. `Project` tek doğruluk kaynağıdır: oda, dolapların yeri ve `CabinetSpec`, renk ve kulp seçimi. Küçük bir JSON'dur; tarayıcıda, dosyada ya da paylaşım bağlantısında taşınır. Fiyatlar bağlantıya konmaz.
 2. `engine/buildCabinet` bir `CabinetSpec`'ten parçaları, her parçanın işlemlerini (`Op`), vidaları ve uyarıları üretir. 3D görünüm, çizim, liste ve CNC aynı parçalardan çıkar; ayrı ayrı elle tutulan ölçü yoktur.
-3. `planner/produce` bütün dolapların parçalarını birleştirir, aynı olanları gruplar ve `nesting` ile levhalara yerleştirir.
-4. `exporters/bundle` dosyaları üretir. Tarayıcıda Web Worker içinde çalıştığı için arayüz donmaz.
+3. `planner` yerleşimi kurar ve denetler: `autoLayout` oda ölçüsünden mutfak kurar, `problems` hata ve önerileri verir, `finishUp` boşlukları ve açık yanları kapatır, `layoutPlans` ölçülü planları çizer.
+4. `planner/produce` bütün ya da seçilen dolapların parçalarını birleştirir, aynı olanları gruplar ve `nesting` ile levhalara yerleştirir.
+5. `exporters/bundle` ZIP'i, `exporters/single` tek dosyayı üretir. Tarayıcıda Web Worker içinde çalıştığı için arayüz donmaz.
 
 ## Koordinatlar
 
@@ -33,6 +34,19 @@ Açık Dolap tek bir statik sitedir. Tasarım, hesap ve dosya üretimi kullanıc
 | Dolap | x soldan sağa, y önden arkaya, z yukarı |
 | Duvar | 0 arka, 1 sağ, 2 ön, 3 sol; x, duvara bakan kişinin solundan ölçülür |
 | Levha | X0 Y0 sol alt köşe, Z0 levhanın üst yüzü |
+
+`CabinetSpec` içindeki genişlik ve derinlik **dış** ölçüdür; görünen paneller dahildir. Etiketler: `D` dolap, `C` cihaz yeri, `K` dolgu parçası, `BZ` baza.
+
+## Tarayıcıda saklananlar
+
+| Anahtar | İçerik |
+| --- | --- |
+| `acik-dolap:projeler` | Proje listesi: ad, tarih, dolap sayısı |
+| `acik-dolap:p:<kimlik>` | Projenin kendisi |
+| `acik-dolap:acik` | Son açık proje |
+| `acik-dolap:cnc` | Levha ve takım ayarı (değiştirildiyse) |
+
+`vite.config.ts` içindeki küçük eklenti derleme sonunda `sw.js` yazar. Bütün dosyalar ilk açılışta saklanır; sayfa önce ağdan istendiği için yeni sürüm bir yenilemeyle gelir.
 
 ## DXF katmanları
 
@@ -55,6 +69,7 @@ DXF, en geniş uyum için R12 biçimindedir.
 | Motorun parçaları, doğrulanmış Python modeliyle aynı | `packages/engine/test` |
 | Çakışma yok, her vidanın pilotu var, tornavida sığıyor, paneller yuvaya kayarak giriyor | `packages/geometry/test` |
 | Kuralların izin verdiği rastgele dolaplar da aynı denetimden geçiyor | `rastgele.test.ts` |
+| Rastgele 120 odada otomatik yerleşim hatasız, en az 110'unda önerisiz | `packages/planner/test` |
 | Yerleştirmede parça parçaya ya da levha kenarına taşmıyor | `packages/nesting/test` |
 | G-code benzetimi: istenen derinlik, taşıma köprüleri, komşu parçaya dokunmama | `packages/exporters/test` |
 | DXF'ler bağımsız bir kütüphaneyle (ezdxf) hatasız açılıyor | CI |

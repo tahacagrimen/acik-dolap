@@ -1,21 +1,18 @@
 import type { CutPart, Vec2 } from '@acik-dolap/engine';
 import { toSheet, type Placement } from '@acik-dolap/nesting';
 import { shapeOf, type Production, type StockPlan } from '@acik-dolap/planner';
+import { DEFAULT_CAM, type CamOptions, type Cutter } from './ayar.ts';
 import { ascii } from './text.ts';
 
-export type Dialect = 'grbl' | 'mach3';
-export interface CamOptions {
-  dialect: Dialect;
-  /** Levhanın altına, kurban tablaya giriş */
-  through: number;
-  safe: number; tabs: boolean; tabW: number; tabH: number;
-  t10: Cutter; t4: Cutter; t3: Cutter;
+/** Programın yaklaşık süresi, dakika. Hızlanma ve takım değişimi dahil değildir. */
+export function minutes(text: string, rapid = 8000): number {
+  let x = 0, y = 0, z = 15, F = 1000, m = 0;
+  for (const l of text.split('\n')) {
+    const g = /^G([0-3]) /.exec(l); if (!g) continue; const v = (k: string) => { const q = new RegExp(`${k}(-?[\\d.]+)`).exec(l); return q ? Number(q[1]) : undefined; }, X = v('X') ?? x, Y = v('Y') ?? y, Z = v('Z') ?? z, i = v('I'); F = v('F') ?? F;
+    const flat = i === undefined ? Math.hypot(X - x, Y - y) : Math.PI * Math.abs(i); m += Math.hypot(flat, Z - z) / (g[1] === '0' ? rapid : F); [x, y, z] = [X, Y, Z];
+  }
+  return m;
 }
-export interface Cutter { no: number; d: number; rpm: number; feed: number; plunge: number; step: number }
-export const DEFAULT_CAM: CamOptions = {
-  dialect: 'grbl', through: 0.3, safe: 15, tabs: true, tabW: 8, tabH: 3,
-  t10: { no: 1, d: 10, rpm: 18000, feed: 4000, plunge: 1000, step: 6 }, t4: { no: 2, d: 4, rpm: 18000, feed: 2000, plunge: 600, step: 3 }, t3: { no: 3, d: 3, rpm: 12000, feed: 0, plunge: 600, step: 5 },
-};
 const f = (v: number) => (Math.round(v * 1000) / 1000 + 0).toString();
 const same = (a: number, b: number) => Math.abs(a - b) < 0.01;
 
@@ -23,6 +20,7 @@ const same = (a: number, b: number) => Math.abs(a - b) < 0.01;
 class Path {
   out: string[] = []; private x = NaN; private y = NaN; z = NaN;
   constructor(readonly c: Cutter, readonly o: CamOptions) {}
+  far(q: Vec2) { return Number.isNaN(this.x) ? Math.hypot(q[0], q[1]) : Math.hypot(q[0] - this.x, q[1] - this.y); }
   up() { if (!same(this.z, this.o.safe)) { this.out.push(`G0 Z${f(this.o.safe)}`); this.z = this.o.safe; } }
   to(p: Vec2) { if (!Number.isNaN(this.x) && same(p[0], this.x) && same(p[1], this.y)) return; this.up(); this.out.push(`G0 X${f(p[0])} Y${f(p[1])}`); [this.x, this.y] = p; }
   down(z: number) { if (same(this.z, z)) return; if (this.z > 1) { this.out.push('G0 Z1'); this.z = 1; } this.out.push(`G1 Z${f(z)} F${this.c.plunge}`); this.z = z; }
@@ -32,10 +30,11 @@ class Path {
 }
 const levels = (depth: number, step: number) => { const n = Math.ceil(depth / step - 1e-9); return Array.from({ length: n }, (_, i) => (-depth * (i + 1)) / n); };
 
-/** Düz çizgi: uçlar arasında gidip gelerek, her geçişte rampayla iner */
+/** Düz çizgi: yakın uçtan girer, ilk 60 mm'de rampayla iner, başa dönüp boydan boya keser. Kısa çizgide rampa bütün boydur. */
 function lineOp(p: Path, a: Vec2, b: Vec2, depth: number) {
-  p.to(a); p.down(0);
-  for (const z of levels(depth, p.c.step)) { p.cut(b, z); p.cut(a); }
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), k = L > 150 ? 60 / L : 1; let [s, e] = p.far(a) <= p.far(b) ? [a, b] : [b, a];
+  p.to(s); p.down(0);
+  for (const z of levels(depth, p.c.step)) { p.cut([s[0] + (e[0] - s[0]) * k, s[1] + (e[1] - s[1]) * k], z); p.cut(s); if (k < 1) { p.cut(e); [s, e] = [e, s]; } }
 }
 function holeOp(p: Path, c: Vec2, d: number, depth: number) {
   if (same(d, p.c.d)) { p.to(c); const L = levels(depth, p.c.step); L.forEach((z, i) => { p.down(z); if (i < L.length - 1) { p.out.push('G0 Z1'); p.z = 1; } }); return; }
@@ -61,17 +60,21 @@ function contour(p: Path, pts: Vec2[], depth: number, tabs: boolean) {
 }
 export interface PlacedCut { cut: CutPart; at: Placement; label: string }
 export interface ToolProgram { cutter: Cutter; name: string; lines: string[] }
+interface Job { label: string; ends: Vec2[]; ops: { ends: Vec2[]; run: () => void }[] }
+function nearest<T extends { ends: Vec2[] }>(p: Path, list: T[]): T { let k = 0, best = Infinity; list.forEach((x, i) => { const d = Math.min(...x.ends.map((e) => p.far(e))); if (d < best - 1e-6) { best = d; k = i; } }); return list.splice(k, 1)[0]!; }
 /** Levhadaki bütün işlemler, takıma göre: önce delikler, sonra kanallar, en son dış kesim (küçük parçadan büyüğe) */
 export function programs(parts: PlacedCut[], t: number, o: CamOptions): ToolProgram[] {
-  const p3 = new Path(o.t3, o), p4 = new Path(o.t4, o), p10 = new Path(o.t10, o);
+  const p3 = new Path(o.t3, o), p4 = new Path(o.t4, o), p10 = new Path(o.t10, o), jobs = new Map<Path, Job[]>([[p3, []], [p4, []], [p10, []]]);
   for (const { cut, at, label } of parts) {
-    const q = (v: Vec2) => toSheet(at, v), note = (p: Path) => p.out.push(`(${ascii(label).replace(/[()]/g, '')})`); let n3 = false, n4 = false, n10 = false;
+    const q = (v: Vec2) => toSheet(at, v), own = new Map<Path, Job['ops']>();
     for (const op of cut.ops) if (op.kind !== 'cutout') {
-      const depth = op.through ? t + o.through : op.depth, d = op.kind === 'line' ? op.tool : op.d, p = same(d, 3) ? p3 : d < 10 - 0.01 ? p4 : p10;
-      if (p === p3 && !n3) { note(p); n3 = true; } if (p === p4 && !n4) { note(p); n4 = true; } if (p === p10 && !n10) { note(p); n10 = true; }
-      if (op.kind === 'line') lineOp(p, q(op.a), q(op.b), depth); else holeOp(p, q(op.at), op.d, depth);
+      const depth = op.through ? t + o.through : op.depth, d = op.kind === 'line' ? op.tool : op.d, p = same(d, 3) ? p3 : d < 10 - 0.01 ? p4 : p10; if (!own.has(p)) own.set(p, []);
+      if (op.kind === 'line') { const a = q(op.a), b = q(op.b); own.get(p)!.push({ ends: [a, b], run: () => lineOp(p, a, b, depth) }); } else { const c = q(op.at); own.get(p)!.push({ ends: [c], run: () => holeOp(p, c, op.d, depth) }); }
     }
+    for (const [p, ops] of own) jobs.get(p)!.push({ label, ends: [[at.x + at.w / 2, at.y + at.h / 2]], ops });
   }
+  // hep en yakındaki parçaya, parçanın içinde de en yakındaki işleme gider: boşta gezinme kısalır
+  for (const [p, list] of jobs) while (list.length) { const j = nearest(p, list); p.out.push(`(${ascii(j.label).replace(/[()]/g, '')})`); while (j.ops.length) nearest(p, j.ops).run(); }
   const r = o.t10.d / 2;
   for (const { cut, at } of parts) for (const op of cut.ops) if (op.kind === 'cutout') { const [x, y] = op.at, [w, h] = op.size; contour(p10, ([[x + r, y + r], [x + w - r, y + r], [x + w - r, y + h - r], [x + r, y + h - r]] as Vec2[]).map((v) => toSheet(at, v)), t + o.through, o.tabs); }
   for (const { at } of [...parts].sort((a, b) => a.at.w * a.at.h - b.at.w * b.at.h)) contour(p10, [[at.x - r, at.y - r], [at.x - r, at.y + at.h + r], [at.x + at.w + r, at.y + at.h + r], [at.x + at.w + r, at.y - r]], t + o.through, o.tabs);

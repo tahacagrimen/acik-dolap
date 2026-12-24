@@ -48,6 +48,15 @@ export function sideOps(D: number, H: number, t: number, levels: Level[], rear: 
   for (const z of rear) o.push(hole('Pilot', D - b - pilot, z, J.pilotD, J.groove + J.pilotDepth));
   return o;
 }
+/** Öndeki dik kuşak: arkalık yuvasının öne aynalanmış, yalnız üstte açılan kısa hali. y0: kuşağın alt kenarı (yan panel yerelinde), up: açık uç yukarıda */
+export const FRONT_RAIL = { h: 90, rows: [28, 62], run: 8 } as const;
+export function frontRailOps(H: number, t: number, right: boolean): Op[] {
+  const { grooveW: w, pilot } = derived(t), b = J.lip, end = FRONT_RAIL.h + FRONT_RAIL.run - r, a = right ? -r - 1 : H + r + 1, c = right ? end : H - end, z0 = H - FRONT_RAIL.h, o: Op[] = [];
+  for (const x of [b + r, b + w - r]) o.push(line('Kuşak yuvası', J.tool, x, a, x, c, J.groove));
+  o.push(line('Kuşak yuvası ucu', J.tool, b + r, c, b + w - r, c, J.groove));
+  for (const v of FRONT_RAIL.rows) o.push(hole('Pilot', b + pilot, right ? H - z0 - v : z0 + v, J.pilotD, J.groove + J.pilotDepth));
+  return o;
+}
 /** Panelin iki ucundaki vida kanalları (x = yan panelden yan panele) */
 export function channelOps(U: number, rows: number[]): Op[] {
   const o: Op[] = [];

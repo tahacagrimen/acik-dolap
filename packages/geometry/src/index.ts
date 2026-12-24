@@ -103,7 +103,8 @@ export function checkCabinet(k: Kernel, c: Cabinet, { tolerance = 0.05, driverLe
   }
   // montaj: birinci yan yerde, paneller yuvaya dik iner; sonra ikinci yan aynı yönde kapanır
   for (const sub of [undefined, ...c.subs.map((s) => s.id)]) {
-    const g = group(sub), pre = sub ? `${sub}_` : '', A = g.find((p) => p.id === `${pre}yan_L`)!, B = g.find((p) => p.id === `${pre}yan_R`)!, rest = g.filter((p) => p !== A && p !== B);
+    const g = group(sub), pre = sub ? `${sub}_` : '', A = g.find((p) => p.id === `${pre}yan_L`), B = g.find((p) => p.id === `${pre}yan_R`), rest = g.filter((p) => p !== A && p !== B);
+    if (!A || !B) continue;
     const slide = (x: Body, fixed: Body[], sign: number) => { for (let v = 0; v <= 8; v += motionStep) { const s = x.s.translate(sign * v, 0, 0), q = body(`${x.id} +${v}`, s); for (const f of fixed) test(q, f, motion); s.delete(); } };
     rest.forEach((p, i) => slide(p, [A, ...rest.slice(0, i)], 1)); slide(B, rest, 1);
   }

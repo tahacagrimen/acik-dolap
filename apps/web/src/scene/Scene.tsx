@@ -1,11 +1,11 @@
 import { Line, OrbitControls, OrthographicCamera, PerspectiveCamera } from '@react-three/drei';
 import { Canvas, useThree, useFrame } from '@react-three/fiber';
 import { Fragment, useEffect, useMemo, useRef, type ComponentRef, type ReactNode } from 'react';
-import { LEG, OVERHANG, PLINTH_BACK, WORKTOP, cabinetOf, finish, itemFrame, itemProblems, labels, plinthRuns, snap, wallBox, wallLength, worktops, type Box, type Item, type Project, type Room, type Wall } from '@acik-dolap/planner';
+import { PLINTH_BACK, cabinetOf, finish, itemFrame, itemProblems, labels, plinthRuns, snap, wallBox, wallLength, worktops, type Box, type Item, type Project, type Room, type Wall } from '@acik-dolap/planner';
 import { DoubleSide, Matrix4, Vector3, type BufferGeometry, type ColorRepresentation } from 'three';
 import { useStore } from '../store.ts';
 import { Boxes, cabinetGeo, woodTexture } from './geometry.ts';
-import { pick, view } from './pick.ts';
+import { pick, pickFloor, view } from './pick.ts';
 
 const noRay = () => null;
 function Mat({ id, ghost }: { id: string; ghost?: boolean }) { const f = finish(id); return <meshStandardMaterial key={`${id}${!!ghost}`} color={f.color} map={f.wood ? woodTexture() : null} roughness={0.62} {...(ghost ? { transparent: true, opacity: 0.16, depthWrite: false } : {})} />; }
@@ -18,6 +18,8 @@ function Cabinet({ item, project, bad, selected, ghost, onDown }: { item: Item; 
     <group matrixAutoUpdate={false} matrix={m} onPointerDown={(e) => { if (e.nativeEvent.button !== 0 || !onDown) return; e.stopPropagation(); onDown(e.nativeEvent, item); }} onPointerOver={(e) => { e.stopPropagation(); document.body.style.cursor = 'grab'; }} onPointerOut={() => { document.body.style.cursor = ''; }}>
       <mesh geometry={g.body} castShadow receiveShadow><Mat id={project.style.carcass} {...(ghost ? { ghost } : {})} /></mesh><Lines g={g.bodyLines} c={line} o={o} />
       <mesh geometry={g.front} castShadow={!open} receiveShadow><Mat id={project.style.front} ghost={open || !!ghost} /></mesh><Lines g={g.frontLines} c={line} o={open ? 0.35 : o} />
+      <mesh geometry={g.cover} castShadow receiveShadow><Mat id={project.style.front} {...(ghost ? { ghost } : {})} /></mesh><Lines g={g.coverLines} c={line} o={o} />
+      <mesh geometry={g.light} castShadow receiveShadow><meshStandardMaterial key={String(!!ghost)} color="#dfe2e5" roughness={0.4} metalness={0.1} {...(ghost ? { transparent: true, opacity: 0.3, depthWrite: false } : {})} /></mesh><Lines g={g.lightLines} c={line} o={o} />
       {!open && <mesh geometry={g.metal} castShadow><meshStandardMaterial color="#b4bac0" roughness={0.35} metalness={0.15} /></mesh>}
       <mesh geometry={g.dark} castShadow><meshStandardMaterial color="#1c1f24" roughness={0.35} /></mesh>
     </group>
@@ -55,14 +57,16 @@ function RoomShell({ r }: { r: Room }) {
   );
 }
 function Extras({ p }: { p: Project }) {
-  const tops = worktops(p).map((r) => wallBox(p.room, r.wall, r.x0, r.x1, 0, r.D + OVERHANG, LEG + r.H, LEG + r.H + WORKTOP)), base = plinthRuns(p).map((r) => wallBox(p.room, r.wall, r.x0, r.x1, r.D - PLINTH_BACK - p.style.t, r.D - PLINTH_BACK, 0, LEG - 3));
-  const sinks = p.items.filter((i) => i.spec.type === 'sink'), S = (f: (i: Item, c: number, z: number) => Box[]) => sinks.flatMap((i) => f(i, i.x + i.spec.W / 2, i.z + i.spec.H + WORKTOP)), w = (i: Item) => Math.min(520, i.spec.W - 100) / 2;
-  const bowls = S((i, c, z) => [wallBox(p.room, i.wall, c - w(i), c + w(i), 130, 530, z, z + 3)]), taps = S((i, c, z) => [wallBox(p.room, i.wall, c - 14, c + 14, 70, 98, z, z + 260), wallBox(p.room, i.wall, c - 11, c + 11, 80, 260, z + 238, z + 260), wallBox(p.room, i.wall, c - 11, c + 11, 238, 260, z + 200, z + 240)]);
-  return <>{tops.length > 0 && <BoxMesh boxes={tops} lines><Mat id={p.style.worktop} /></BoxMesh>}{base.length > 0 && <BoxMesh boxes={base}><Mat id={p.style.front} /></BoxMesh>}{bowls.length > 0 && <BoxMesh boxes={bowls} lines><meshStandardMaterial color="#8b9198" metalness={0.15} roughness={0.35} /></BoxMesh>}{taps.length > 0 && <BoxMesh boxes={taps}><meshStandardMaterial color="#c3c8cd" metalness={0.15} roughness={0.3} /></BoxMesh>}</>;
+  const r = p.room, { leg, t } = p.style, box = (w: Wall, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => wallBox(r, w, x0, x1, y0, y1, z0, z1), tops = worktops(p);
+  const slabs = tops.map((q) => box(q.wall, q.x0, q.x1, q.y0, q.y1, q.z, q.z + q.t)), base = plinthRuns(p).map((q) => box(q.wall, q.x0, q.x1, q.off + q.D - PLINTH_BACK - t, q.off + q.D - PLINTH_BACK, 0, leg - 3));
+  const cuts = tops.flatMap((q) => q.cuts.map((c) => ({ ...c, wall: q.wall, cx: q.x0 + c.x, y: q.y1 - 600, z: q.z + q.t }))), sinks = cuts.filter((c) => c.kind === 'sink'), hobs = cuts.filter((c) => c.kind === 'hob');
+  const bowls = sinks.map((c) => { const w = Math.min(520, c.W - 100) / 2; return box(c.wall, c.cx - w, c.cx + w, c.y + 130, c.y + 530, c.z, c.z + 3); }), taps = sinks.flatMap((c) => [box(c.wall, c.cx - 14, c.cx + 14, c.y + 70, c.y + 98, c.z, c.z + 260), box(c.wall, c.cx - 11, c.cx + 11, c.y + 80, c.y + 260, c.z + 238, c.z + 260), box(c.wall, c.cx - 11, c.cx + 11, c.y + 238, c.y + 260, c.z + 200, c.z + 240)]);
+  const glass = hobs.map((c) => box(c.wall, c.cx - Math.min(290, c.W / 2 - 20), c.cx + Math.min(290, c.W / 2 - 20), c.y + 60, c.y + 550, c.z, c.z + 6)), zones = hobs.flatMap((c) => [[-140, 170, 95], [140, 170, 75], [-140, 420, 75], [140, 420, 95]].map(([x, y, q]) => box(c.wall, c.cx + x! - q!, c.cx + x! + q!, c.y + y! - q!, c.y + y! + q!, c.z + 6, c.z + 7)));
+  return <>{slabs.length > 0 && <BoxMesh boxes={slabs} lines><Mat id={p.style.worktop} /></BoxMesh>}{base.length > 0 && <BoxMesh boxes={base}><Mat id={p.style.front} /></BoxMesh>}{bowls.length > 0 && <BoxMesh boxes={bowls} lines><meshStandardMaterial color="#8b9198" metalness={0.15} roughness={0.35} /></BoxMesh>}{taps.length > 0 && <BoxMesh boxes={taps}><meshStandardMaterial color="#c3c8cd" metalness={0.15} roughness={0.3} /></BoxMesh>}{glass.length > 0 && <><BoxMesh boxes={glass}><meshStandardMaterial color="#1c1f24" roughness={0.25} /></BoxMesh><BoxMesh boxes={zones}><meshStandardMaterial color="#3a3f47" roughness={0.4} /></BoxMesh></>}</>;
 }
 /** Seçili dolabın duvarındaki ölçü zinciri: dolap genişlikleri ve kalan boşluklar */
 function chain(p: Project, item: Item) {
-  const row = p.items.filter((i) => i.wall === item.wall && (i.spec.mount === 'wall') === (item.spec.mount === 'wall')).sort((a, b) => a.x - b.x), L = wallLength(p.room, item.wall), cuts = [...new Set([0, ...row.flatMap((i) => [i.x, i.x + i.spec.W]), L].map((v) => Math.round(v)))].sort((a, b) => a - b), up = item.spec.mount === 'wall', z = up ? item.z + item.spec.H + 130 : 6, y = up ? 20 : item.spec.D + 260;
+  const row = p.items.filter((i) => i.wall === item.wall && (i.off ?? -1) === (item.off ?? -1) && (i.spec.mount === 'wall') === (item.spec.mount === 'wall')).sort((a, b) => a.x - b.x), L = wallLength(p.room, item.wall), cuts = [...new Set([0, ...row.flatMap((i) => [i.x, i.x + i.spec.W]), L].map((v) => Math.round(v)))].sort((a, b) => a - b), up = item.spec.mount === 'wall', z = up ? item.z + item.spec.H + 130 : 6, y = up ? 20 : (item.off ?? 0) + item.spec.D + 260;
   const at = (x: number, dy = 0) => wallBox(p.room, item.wall, x, x, y + dy, y + dy, z, z).min;
   return { row, L, cuts, up, z, at };
 }
@@ -76,7 +80,8 @@ function Dimensions({ p, item }: { p: Project; item: Item }) {
   );
 }
 function Rig({ r, plan }: { r: Room; plan: boolean }) {
-  const { camera, gl, size } = useThree(); view.camera = camera; view.canvas = gl.domElement;
+  const { camera, gl, size, scene } = useThree(); view.camera = camera; view.canvas = gl.domElement;
+  view.photo = () => { gl.render(scene, camera); return new Promise((done) => gl.domElement.toBlob(done, 'image/png')); };
   const a = size.width / size.height, W = r.w / 1000, D = r.d / 1000, dist = Math.max((W * 0.62) / Math.min(1.25, a), 2.1) + D * 0.9;
   return plan ? <OrthographicCamera key={`plan${r.w}${r.d}`} makeDefault position={[0, 20, 0]} zoom={Math.min(size.width / (W + 0.9), size.height / (D + 0.9))} near={0.1} far={60} /> : <PerspectiveCamera key={`uc${r.w}${r.d}${a < 0.9}`} makeDefault fov={42} near={0.05} far={80} position={[-W * 0.32, 2.35, dist]} />;
 }
@@ -88,7 +93,9 @@ function useShown() {
 function Tags() {
   const { p, plan, items, shown, sel } = useShown(), names = labels(shown), out: { k: string; at: readonly number[]; c: string; t: string | number }[] = [];
   if (sel) { const { row, cuts, at } = chain(shown, sel); cuts.slice(1).forEach((x, i) => { const a = cuts[i]!; if (x - a >= 15) out.push({ k: `${a}-${x}`, at: at((a + x) / 2), t: x - a, c: `olcu ${Math.abs(sel.x - a) < 1 ? 'secili' : row.some((q) => Math.abs(q.x - a) < 1) ? '' : 'bosluk'}` }); }); }
-  for (const i of plan ? items : sel ? [sel] : []) { const c = i.x + i.spec.W / 2, y = i.spec.mount === 'wall' ? 120 : i.spec.D * 0.62, q = wallBox(p.room, i.wall, c, c, y, y, 0, 0).min; out.push({ k: i.id, at: [q[0], q[1], i.z + i.spec.H + (i.spec.mount === 'base' ? 60 : 20)], t: names.get(i.id) ?? '', c: `etiket ${i.id === sel?.id ? 'secili' : ''}` }); }
+  // üstten bakışta duvarın dışında, yerdeki dolapların genişlikleri
+  if (plan && !sel) for (const w of [0, 1, 2, 3] as Wall[]) { const low = items.filter((i) => i.wall === w && i.off === undefined && i.spec.mount !== 'wall'), L = wallLength(p.room, w), cuts = low.length ? [...new Set([0, L, ...low.flatMap((i) => [i.x, i.x + i.spec.W])].map(Math.round))].sort((a, b) => a - b) : []; cuts.slice(1).forEach((x, k) => { const a = cuts[k]!; if (x - a >= 150) out.push({ k: `d${w}${a}`, at: wallBox(p.room, w, (a + x) / 2, (a + x) / 2, -170, -170, 0, 0).min, t: x - a, c: 'olcu sade' }); }); }
+  for (const i of plan ? items.filter((k) => k.spec.W >= 120 || k.id === sel?.id) : sel ? [sel] : []) { const c = i.x + i.spec.W / 2, y = i.spec.mount === 'wall' ? 130 : (i.off ?? 0) + i.spec.D * (i.spec.mount === 'tall' ? 0.5 : 0.8), q = wallBox(p.room, i.wall, c, c, y, y, 0, 0).min; out.push({ k: i.id, at: [q[0], q[1], i.z + i.spec.H + (i.spec.mount === 'base' ? 60 : 20)], t: names.get(i.id) ?? '', c: `etiket ${i.id === sel?.id ? 'secili' : i.spec.mount === 'wall' ? 'asili' : ''}` }); }
   return <div className="etiketler" ref={(e) => { view.tags = e ?? undefined; }}>{out.map((q) => <span key={q.k} className={q.c} data-at={q.at.join(' ')}>{q.t}</span>)}</div>;
 }
 const point = new Vector3();
@@ -102,17 +109,19 @@ function Follow({ r }: { r: Room }) {
   return null;
 }
 function Content() {
-  const { p, preview, plan, set, items, shown, sel } = useShown(), orbit = useRef<ComponentRef<typeof OrbitControls>>(null), drag = useRef<{ id: string; off: number; x: number; y: number; on: boolean } | undefined>(undefined);
+  const { p, preview, plan, set, items, shown, sel } = useShown(), orbit = useRef<ComponentRef<typeof OrbitControls>>(null), drag = useRef<{ id: string; off: number; /** adada tutulan yerin dolabın arkasına uzaklığı */ dy: number; x: number; y: number; on: boolean } | undefined>(undefined);
   useEffect(() => {
     const move = (e: PointerEvent) => {
       const d = drag.current; if (!d) return; if (!d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) return; d.on = true; document.body.style.cursor = 'grabbing';
-      const s = useStore.getState(), i = s.project.items.find((k) => k.id === d.id), h = i && pick(e.clientX, e.clientY, s.project.room, (s.preview ?? i).wall); if (!i || !h) return;
+      const s = useStore.getState(), i = s.project.items.find((k) => k.id === d.id);
+      if (i?.off !== undefined) { const f = pickFloor(e.clientX, e.clientY, s.project.room, i.wall); if (f) s.set({ preview: snap(s.project, i, f.x - d.off, 60, f.y - d.dy) }); return; }
+      const h = i && pick(e.clientX, e.clientY, s.project.room, (s.preview ?? i).wall); if (!i || !h) return;
       const off = h.wall === i.wall ? d.off : i.spec.W / 2; s.set({ preview: snap(s.project, { ...i, wall: h.wall }, h.x - off) });
     };
     const up = () => { const d = drag.current; if (!d) return; drag.current = undefined; document.body.style.cursor = ''; if (orbit.current) orbit.current.enabled = true; if (d.on) useStore.getState().drop(); };
     addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up); return () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
   }, []);
-  const down = (e: PointerEvent, i: Item) => { const h = pick(e.clientX, e.clientY, p.room, i.wall); drag.current = { id: i.id, off: h && h.wall === i.wall ? Math.max(0, Math.min(i.spec.W, h.x - i.x)) : i.spec.W / 2, x: e.clientX, y: e.clientY, on: false }; if (orbit.current) orbit.current.enabled = false; set({ selected: i.id }); };
+  const down = (e: PointerEvent, i: Item) => { const h = pick(e.clientX, e.clientY, p.room, i.wall), f = i.off === undefined ? undefined : pickFloor(e.clientX, e.clientY, p.room, i.wall); drag.current = { id: i.id, off: f ? f.x - i.x : h && h.wall === i.wall ? Math.max(0, Math.min(i.spec.W, h.x - i.x)) : i.spec.W / 2, dy: f ? f.y - i.off! : 0, x: e.clientX, y: e.clientY, on: false }; if (orbit.current) orbit.current.enabled = false; set({ selected: i.id }); };
   return (
     <>
       <Rig r={p.room} plan={plan} /><Follow r={p.room} />

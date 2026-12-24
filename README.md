@@ -2,28 +2,36 @@
 
 Mutfağını tarayıcıda 3D tasarla, dolapların CNC dosyalarını al. Ücretsiz, açık kaynak, üyelik yok.
 
+**Hemen dene: [tahacagrimen.github.io/acik-dolap](https://tahacagrimen.github.io/acik-dolap/)**
+
 ![Planlayıcı: solda hazır dolaplar, ortada 3D mutfak, sağda seçili dolabın ölçüleri](docs/img/planlayici.jpg)
 
-> **Durum: 0.1, gerçek makinede henüz denenmedi.** Geometri, montaj hareketi ve G-code yazılımla denetleniyor. Dayanım yalnızca hesaplandı. İlk kesimden önce [bilinen sınırları](#bilinen-sınırlar) oku.
+> **Durum: 0.2, gerçek makinede henüz denenmedi.** Geometri, montaj hareketi ve G-code yazılımla denetleniyor. Dayanım yalnızca hesaplandı. İlk kesimden önce [bilinen sınırları](#bilinen-sınırlar) oku.
 
 ## Ne yapar
 
-1. **Oda:** ölçüleri gir; kapı, pencere, kolon ve tesisat noktalarını yerleştir.
-2. **Dolaplar:** hazır modülü odaya sürükle. Duvara ve komşu dolaba kendiliğinden yapışır.
-3. **Düzenleme:** genişlik, derinlik, yükseklik, raf, çekmece, kapak ve menteşe yönü anında değişir.
-4. **Görünüm:** kapak, gövde ve tezgâh rengi; çubuk kulp, düğme kulp ya da kulpsuz kapak.
-5. **Üretim:** parçalar levhalara yerleşir, tek tuşla ZIP iner.
+1. **Başlangıç:** oda ölçüsünü ve cihazlarını seç; tek duvar, L ya da U mutfak kendiliğinden kurulsun.
+2. **Düzenleme:** hazır modülü odaya sürükle, duvara ve komşu dolaba yapışsın. Ölçü, raf, çekmece, kapak yönü, ada ve görünen yan panel anında değişir.
+3. **Denetim:** çakışmayı, dar geçişi, ocak üstü mesafeyi ve kapı önünü söyler. Kalan boşlukları ve açık yanları tek tuşla tamamlar.
+4. **Görünüm:** kapak, gövde ve tezgâh rengi; kulp; ayak yüksekliği; kendi menteşenin ve rayının ölçüsü.
+5. **Üretim:** bütün mutfağı ya da seçtiğin dolapları levhalara yerleştirir, tek tuşla ZIP indirir.
+
+![Başlangıç penceresi: oda ölçüsü, yerleşim biçimi ve cihaz seçimi, yanında canlı plan](docs/img/baslangic.jpg)
 
 | Pakette | Biçim |
 | --- | --- |
 | Yerleştirilmiş levhalar ve tek tek parçalar | DXF, SVG |
 | CNC programı (GRBL; Mach3 ve LinuxCNC) | G-code |
-| Kesim, bant ve malzeme listeleri | CSV, Excel, PDF |
-| Teknik çizimler ve numaralı montaj kılavuzu | PDF |
-| Parça etiketleri | QR kodlu PDF |
+| Ölçülü yerleşim planı, duvar görünüşleri, tezgâh çizimi | PDF, SVG |
+| Kurulum sırası ve numaralı montaj kılavuzu | PDF |
+| Kesim, bant ve satın alma listeleri; yazdığın fiyatlarla toplam | CSV, Excel, PDF |
+| Teknik çizimler ve QR kodlu etiketler | PDF |
+| Önce kesilecek küçük deneme köşesi | DXF, G-code |
 | Mutfağın 3D modeli | GLB |
 
-Hazır modüller: tek kapaklı, çift kapaklı, çekmeceli, evye, ankastre fırın ve kör köşe alt dolapları; üst dolap; buzdolabı boy dolabı; kiler.
+20 hazır modül: alt, üst, boy ve köşe dolapları; evye ve ankastre fırın dolabı; bulaşık ve çamaşır makinesi, solo ocak, solo buzdolabı ve davlumbaz yerleri; dolgu parçası.
+
+Projeler tarayıcıda saklanır; dosyaya kaydedilebilir ya da bağlantıyla paylaşılabilir. Site ilk açılıştan sonra internetsiz de çalışır ve telefona uygulama gibi kurulabilir.
 
 ## Birleşim: Düz Kanal
 
@@ -55,7 +63,7 @@ Kendi sunucunda Docker ile:
 docker compose -f deploy/compose.yml up -d --build
 ```
 
-Uygulama 8080 kapısında açılır. `npm run build` sonrasında `apps/web/dist` klasörünü herhangi bir statik sunucuya da koyabilirsin. Veritabanı, arka uç ya da ücretli servis gerekmez: hesaplar kullanıcının tarayıcısında yapılır, tasarım sunucuya gönderilmez.
+Uygulama 8080 kapısında açılır. İnternetsiz çalışma ve telefona kurma için siteyi HTTPS ile sun. `npm run build` sonrasında `apps/web/dist` klasörünü herhangi bir statik sunucuya da koyabilirsin. Veritabanı, arka uç ya da ücretli servis gerekmez: hesaplar kullanıcının tarayıcısında yapılır, tasarım sunucuya gönderilmez.
 
 | Komut | İş |
 | --- | --- |
@@ -81,9 +89,10 @@ Mimari: [docs/mimari.md](docs/mimari.md) · Kararlar: [docs/kararlar](docs/karar
 - **Gerçek kesim yapılmadı.** G-code yalnızca benzetimde denendi. Önce havada, sonra atık levhada çalıştır.
 - **Yük testi yapılmadı.** Üst dolap için hesaplanan ilk hedef 60 kg. Asmadan önce kendi malzemenle dene.
 - **Boy dolapları ve 900 mm'den geniş gövdeler** için yük hesabı yok. Boy dolabını duvara mutlaka sabitle.
-- **Ray, menteşe ve cihaz ölçüleri** yaygın değerlerdir. Kendi ürününün şemasıyla karşılaştırmadan kesme.
+- **Ray, menteşe ve cihaz ölçüleri** yaygın değerlerdir. Görünüm sekmesine kendi ürününün ölçüsünü gir, şemasıyla karşılaştırmadan kesme.
+- **Kesim süresi** yaklaşıktır; hızlanma ve takım değişimi hesaba katılmaz.
 - **Levha kalınlığı** gövdede 17–18,6 mm olmalı.
-- Ada, dolgu parçası, çerçeveli ya da profilli kapak ve çok kullanıcılı hesap henüz yok.
+- Çerçeveli ya da profilli kapak, L biçimli köşe dolabı ve çok kullanıcılı hesap henüz yok.
 
 ## Lisans
 
@@ -93,4 +102,4 @@ Mimari: [docs/mimari.md](docs/mimari.md) · Kararlar: [docs/kararlar](docs/karar
 
 ### In English
 
-Açık Dolap ("open cabinet") is a free, browser-based kitchen planner that turns a 3D design into CNC-ready files: nested DXF, G-code, cut lists, drawings, numbered assembly guides, QR labels and GLB. All cabinets share one screw-only joint, machined from a single face. Everything runs client-side, so it can be hosted as static files. The interface is in Turkish. **No part has been cut on a real machine yet**, so test on scrap first.
+**[Try it online](https://tahacagrimen.github.io/acik-dolap/).** Açık Dolap ("open cabinet") is a free, browser-based kitchen planner that turns a 3D design into CNC-ready files: nested DXF, G-code, cut lists, drawings, numbered assembly guides, QR labels and GLB. A start wizard lays out I, L and U kitchens from the room size, and the site keeps working offline. All cabinets share one screw-only joint, machined from a single face. Everything runs client-side, so it can be hosted as static files. The interface is in Turkish. **No part has been cut on a real machine yet**, so test on scrap first.

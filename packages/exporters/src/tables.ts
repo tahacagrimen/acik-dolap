@@ -1,6 +1,7 @@
 import { bandLength } from '@acik-dolap/engine';
 import type { Production } from '@acik-dolap/planner';
 import { strToU8, zipSync } from 'fflate';
+import { shopTotal, type ShopRow } from './ayar.ts';
 import { layerOf } from './dxf.ts';
 
 export type Cell = string | number;
@@ -11,7 +12,27 @@ export function cutList(r: Production): Table {
   return { name: 'Kesim listesi', rows: [['Kod', 'Parça', 'Adet', 'Kesim boyu X (mm)', 'Kesim boyu Y (mm)', 'Kalınlık (mm)', 'Bitmiş X', 'Bitmiş Y', 'Malzeme', 'Damar', 'Bant', 'Kullanıldığı yer'], ...r.shapes.map((s): Cell[] => [s.code, s.part.name, s.pieces.length, r1(s.cut.w), r1(s.cut.h), s.cut.t, r1(s.part.size[0]), r1(s.part.size[1]), r.stocks.find((q) => q.key === s.stock)!.name, s.part.grain.toUpperCase(), edges(s.part.banding), s.pieces.map((p) => p.label).join(' ')])] };
 }
 export const bandList = (r: Production): Table => ({ name: 'Kenar bandı', rows: [['Kod', 'Parça', 'Adet', 'Bant kalınlığı (mm)', 'Bantlanan kenar', 'Parça başına (mm)', 'Toplam (m)'], ...r.shapes.filter((s) => bandLength(s.part)).map((s): Cell[] => [s.code, s.part.name, s.pieces.length, s.cut.band, edges(s.part.banding), Math.round(bandLength(s.part)), Math.round((bandLength(s.part) * s.pieces.length) / 10) / 100])] });
-export const shopping = (r: Production): Table => ({ name: 'Satın alma', rows: [['Ürün', 'Miktar', 'Birim', 'Not'], ...r.stocks.map((s): Cell[] => [`${s.name}, ${s.t} mm, ${s.sheet.w}×${s.sheet.h}`, s.result.sheets.length, 'levha', `Kullanım %${Math.round(s.result.yield * 100)}`]), ...r.bands.map((b): Cell[] => [`${b.name}, ${b.t} mm`, b.m, 'm', '%10 pay eklendi']), ...r.worktop.map((w): Cell[] => [`Tezgâh, ${w.D} mm derin, 38 mm`, w.m, 'm', 'Köşe birleşimi ve uç payı dahil değil']), ...r.hardware.map((h): Cell[] => [h.name, h.qty, h.unit, h.note ?? ''])] });
+/** Aynı vida ve köşebent farklı işlerde kullanılır; mağazada tek kalemdir */
+const MERGE: { is: RegExp; key: string; name: string }[] = [{ is: /^vida/, key: 'vida', name: 'Sunta vidası 4×30, havşa baş' }, { is: /^kosebent(-tezgah)?$/, key: 'kosebent', name: 'Köşebent 30×30, vidasıyla' }];
+const USE: Record<string, string> = { vida: 'birleşim', 'vida-on': 'çekmece önü', 'vida-tezgah': 'tezgâh', 'vida-kapama': 'görünen panel', 'vida-komsu': 'dolapları bağlama', kosebent: 'sabit ön ve dolgu', 'kosebent-tezgah': 'tezgâh' };
+export function shopRows(r: Production): ShopRow[] {
+  const o: ShopRow[] = [], put = (key: string, name: string, qty: number, unit: string, note = '') => o.push({ key, name, qty, unit, note });
+  for (const s of r.stocks) put(s.key, `${s.name}, ${s.t} mm, ${s.sheet.w}×${s.sheet.h}`, s.result.sheets.length, 'levha', `Kullanım %${Math.round(s.result.yield * 100)}`);
+  r.bands.forEach((b) => put(b.name.startsWith('Kapak') ? 'bant-kapak' : 'bant-govde', `${b.name}, ${b.t} mm`, b.m, 'm', '%10 pay eklendi'));
+  const tops = new Map<string, number>(); for (const w of r.worktop) { const k = `${Math.round(w.y1 - w.y0)}×${w.t}`; tops.set(k, (tops.get(k) ?? 0) + (w.x1 - w.x0) / 1000); }
+  for (const [k, m] of tops) put(`tezgah-${k}`, `Tezgâh, ${k.replace('×', ' mm derin, ')} mm kalın`, Math.ceil(m * 100) / 100, 'm', 'Ölçüsü yerleşim planında. Kesim payı dahil değil');
+  for (const h of r.hardware) {
+    const g = MERGE.find((m) => m.is.test(h.key)); if (!g) { put(h.key, h.name, h.qty, h.unit, h.note); continue; }
+    const all = r.hardware.filter((k) => g.is.test(k.key)); if (all[0] !== h) continue;
+    put(g.key, g.name, all.reduce((a, k) => a + k.qty, 0), h.unit, `${all.map((k) => `${USE[k.key] ?? k.name} ${k.qty}`).join(', ')}.${g.key === 'vida' ? ' Birkaç yedek al; 30 mm’den uzunu dış yüzü patlatır' : ''}`);
+  }
+  for (const w of o) { const p = r.project.prices?.[w.key]; if (p !== undefined) { w.price = p; w.sum = Math.round(p * w.qty * 100) / 100; } }
+  return o;
+}
+export function shopping(r: Production): Table {
+  const rows = shopRows(r), priced = rows.some((q) => q.price !== undefined), t = shopTotal(rows);
+  return { name: 'Satın alma', rows: [['Ürün', 'Miktar', 'Birim', ...(priced ? ['Birim fiyat (TL)', 'Tutar (TL)'] : []), 'Not'], ...rows.map((q): Cell[] => [q.name, q.qty, q.unit, ...(priced ? [q.price ?? '', q.sum ?? ''] : []), q.note]), ...(priced ? [['Toplam', '', '', '', t.sum, t.missing ? `${t.missing} kalemin fiyatı girilmedi, toplama dahil değil` : ''] as Cell[]] : [])] };
+}
 export const opList = (r: Production): Table => ({ name: 'CNC işlemleri', rows: [['Kod', 'Parça', 'İşlem', 'Katman', 'X1', 'Y1', 'X2', 'Y2', 'Çap (mm)', 'Derinlik (mm)'], ...r.shapes.flatMap((s) => s.cut.ops.map((o): Cell[] => (o.kind === 'line' ? [s.code, s.part.name, o.name, layerOf(o), r1(o.a[0]), r1(o.a[1]), r1(o.b[0]), r1(o.b[1]), o.tool, o.through ? 'boydan boya' : o.depth] : o.kind === 'hole' ? [s.code, s.part.name, o.name, layerOf(o), r1(o.at[0]), r1(o.at[1]), '', '', o.d, o.through ? 'boydan boya' : o.depth] : [s.code, s.part.name, o.name, layerOf(o), r1(o.at[0]), r1(o.at[1]), r1(o.at[0] + o.size[0]), r1(o.at[1] + o.size[1]), '', 'boydan boya'])))] });
 
 /** Türkçe Excel: noktalı virgül, ondalık virgül, UTF-8 BOM. Formül gibi başlayan metin etkisizleştirilir. */

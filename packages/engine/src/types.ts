@@ -13,7 +13,7 @@ export interface CutoutOp { kind: 'cutout'; name: string; at: Vec2; size: Vec2; 
 export type Op = LineOp | HoleOp | CutoutOp;
 
 export type Stock = 'carcass' | 'front';
-export type Role = 'side' | 'horizontal' | 'back' | 'shelf' | 'door' | 'drawer-front' | 'fixed-front' | 'plinth' | 'drawer-side' | 'drawer-end' | 'drawer-bottom';
+export type Role = 'side' | 'horizontal' | 'back' | 'shelf' | 'door' | 'drawer-front' | 'fixed-front' | 'plinth' | 'drawer-side' | 'drawer-end' | 'drawer-bottom' | 'cover' | 'filler';
 /** Bant çekilen kenarlar: x0 = x=0 kenarı, y1 = y=Y kenarı ... */
 export interface Banding { x0: boolean; x1: boolean; y0: boolean; y1: boolean }
 
@@ -33,11 +33,12 @@ export interface Part {
   stock: Stock;
   qty: number;
 }
-export type Group = 'carcass' | 'shelf' | 'front' | 'drawer' | 'plinth';
+/** cover: açıkta kalan yanı ya da arkayı kapatan, kapak renginde panel */
+export type Group = 'carcass' | 'shelf' | 'front' | 'drawer' | 'plinth' | 'cover';
 export interface Instance { id: string; part: string; name: string; group: Group; m: Mat; /** Bağlı olduğu alt montaj (çekmece kutusu) */ sub?: string }
 export interface ScrewInstance { id: string; m: Mat; host: string; side: string; sub?: string }
 /** Dolabın içinde yer kaplayan ama bizim üretmediğimiz cihaz */
-export interface Ghost { id: string; kind: 'oven' | 'fridge'; at: Vec3; size: Vec3 }
+export interface Ghost { id: string; kind: 'oven' | 'fridge' | 'dishwasher' | 'washer' | 'range' | 'hood'; at: Vec3; size: Vec3 }
 
 export interface HardwareItem { key: string; name: string; qty: number; unit: 'adet' | 'çift' | 'takım' | 'm'; note?: string }
 export interface Notice { level: 'error' | 'warn' | 'info'; code: string; text: string }
@@ -51,22 +52,49 @@ export interface Zone {
   hinge?: 'left' | 'right';
   shelves?: number;
   drawers?: number;
+  /** 'topSmall': en üstteki çekmece alçak, alttakiler yüksek */
+  split?: 'equal' | 'topSmall';
   /** false: bu bölmenin üstüne sabit raf konmaz */
   divider?: boolean;
 }
-export type ModuleType = 'base1' | 'base2' | 'drawer' | 'sink' | 'oven' | 'corner' | 'wall' | 'fridge' | 'pantry';
+export type ModuleType =
+  | 'base1' | 'base2' | 'drawer' | 'combo' | 'sink' | 'oven' | 'corner'
+  | 'wall' | 'wallShort' | 'wallOpen' | 'wallCorner'
+  | 'fridge' | 'pantry' | 'tallOven'
+  | 'dishwasher' | 'washer' | 'range' | 'fridgeFree' | 'hood' | 'filler';
+/** Gövdesi olmayan yerler: cihaz boşluğu ya da dolgu parçası */
+export type Space = 'dishwasher' | 'washer' | 'range' | 'fridge' | 'hood' | 'filler';
 export type Mount = 'base' | 'wall' | 'tall';
 export interface CabinetSpec {
   type: ModuleType;
   mount: Mount;
+  /** Dıştan dışa ölçü. Görünen yan ve arka paneller bu ölçünün içindedir; gövde o kadar küçülür. */
   W: number; D: number; H: number;
   /** Alttan üste iç bölmeler; aralarına sabit raf girer */
   zones: Zone[];
+  /** rails: üst panel yok, önde dik kuşak var; evye gözü ve ocak gövdesi için yer açılır */
   top: 'full' | 'rails';
   /** Arkalıkta tesisat penceresi: arkalık sol altından */
   backCutout?: { x: number; z: number; w: number; h: number };
   /** Kör köşe: komşu dolabın önünü kapattığı sabit bölüm */
   blind?: { side: 'left' | 'right'; w: number };
+  /** Açıkta kalan yüzleri kapatan, kapak renginde paneller */
+  covers?: { left?: boolean; right?: boolean; back?: boolean };
+  /** Tezgâhta bu dolabın üstünde ankastre ocak var */
+  hob?: boolean;
+  /** Verilirse gövde üretilmez */
+  space?: Space;
+  /** Bulaşık makinesinin önüne kapak renginde panel */
+  panel?: boolean;
+}
+/** Menteşe tasının vida düzeni: iki vida arası × tas merkezinden uzaklık. none: vida deliği açılmaz */
+export type HingeCup = '45x9.5' | '48x6' | '52x5.5' | 'none';
+export interface Fittings {
+  hingeCup: HingeCup;
+  /** Çekmece rayının yan boşluğu, tek taraf */
+  slideSide: number;
+  /** Ray deliklerinin gövde önünden uzaklığı; boşsa ray delikleri açılmaz */
+  slideHoles: number[];
 }
 export interface Material {
   /** Ölçülen levha kalınlığı */
@@ -76,6 +104,9 @@ export interface Material {
   /** Gövde ön kenar bandı ve kapak bandı kalınlığı */
   bandCarcass: number; bandFront: number;
   handle: Handle;
+  /** Ayak yüksekliği: alt ve boy dolaplarının yerden uzaklığı */
+  leg: number;
+  fit: Fittings;
 }
 /** bar: 128 mm delik aralıklı çubuk kulp, knob: düğme, push: kulpsuz bas-aç */
 export type Handle = 'bar' | 'knob' | 'push';

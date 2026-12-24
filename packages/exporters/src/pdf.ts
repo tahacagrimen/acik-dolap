@@ -1,10 +1,10 @@
 import fontkit from '@pdf-lib/fontkit';
-import { LineCapStyle, PDFDocument, rgb, type PDFFont, type PDFPage, type RGB } from 'pdf-lib';
+import { LineCapStyle, PDFDocument, degrees, rgb, type PDFFont, type PDFPage, type RGB } from 'pdf-lib';
 import qrcode from 'qrcode-generator';
 import { bandLength, moduleDef } from '@acik-dolap/engine';
-import { type Production, type Shape } from '@acik-dolap/planner';
+import { layoutPlans, topPlan, type Plan, type Production, type Project, type Shape } from '@acik-dolap/planner';
 import { layerOf } from './dxf.ts';
-import { assembly, exploded, finishSteps, type Drawing } from './iso.ts';
+import { assembly, drawerGroups, exploded, finishSteps, type Drawing } from './iso.ts';
 import { opColor } from './svg.ts';
 import { edges, shopping, type Cell } from './tables.ts';
 import { tr } from './text.ts';
@@ -34,19 +34,34 @@ class Doc {
     for (const s of d.shapes) this.page.drawSvgPath(s.d, { x: ox * MM, y: this.y(oy), scale: k * MM, ...(s.fill ? { color: hex(s.fill), opacity: s.opacity ?? 1 } : {}), ...(s.stroke ? { borderColor: hex(s.stroke), borderWidth: 0.18 / k, borderOpacity: s.opacity ? 0.7 : 1 } : {}) });
     for (const l of d.labels) { const X = l.at[0] * k + ox, Y = l.at[1] * k + oy; this.circle(X, Y, ball, INK); this.text(X, Y + ball * 0.42, l.text, ball * 3, { bold: true, color: '#ffffff', center: true }); }
   }
-  table(rows: Cell[][], cols: number[], y: number, o: { x?: number; size?: number; land?: boolean; wrapLast?: boolean } = {}) {
+  table(rows: Cell[][], cols: number[], y: number, o: { x?: number; size?: number; land?: boolean; wrapLast?: boolean; box?: boolean } = {}) {
     const x0 = o.x ?? 12, s = o.size ?? 8, lh = (s * 1.75) / MM, head = (Y: number) => { let x = x0; rows[0]!.forEach((c, i) => { this.text(x, Y, this.fit(String(c), cols[i]! - 2, s, true), s, { bold: true, color: SOFT }); x += cols[i]!; }); this.line(x0, Y + 1.6, x0 + cols.reduce((a, b) => a + b, 0), Y + 1.6, INK, 0.3); return Y + lh + 0.8; };
     y = head(y);
     for (const r of rows.slice(1)) {
       if (y > this.H - 14) { this.add(o.land); y = head(22); }
-      let x = x0, bottom = y; r.forEach((c, i) => { const t = typeof c === 'number' ? tr(c, 2) : c; if (i === r.length - 1 && o.wrapLast) bottom = Math.max(bottom, this.para(x, y, cols[i]!, t, s) - (s * 1.4) / MM); else this.text(x, y, this.fit(t, cols[i]! - 2, s), s); x += cols[i]!; });
+      if (o.box && r[1] !== 'Toplam') d_box(this, x0, y); let x = x0, bottom = y; r.forEach((c, i) => { const t = typeof c === 'number' ? tr(c, 2) : c; if (i === r.length - 1 && o.wrapLast) bottom = Math.max(bottom, this.para(x, y, cols[i]!, t, s) - (s * 1.4) / MM); else this.text(x, y, this.fit(t, cols[i]! - 2, s), s); x += cols[i]!; });
       y = bottom; this.line(x0, y + 1.5, x0 + cols.reduce((a, b) => a + b, 0), y + 1.5, RULE, 0.15); y += lh;
     }
     return y;
   }
+  /** Ölçülü 2B planı kutuya sığdırır */
+  plan(d: Plan, x: number, y: number, w: number, h: number) {
+    const [x0, y0, x1, y1] = d.box, k = Math.min(w / (x1 - x0), h / (y1 - y0)), ox = x + (w - (x1 - x0) * k) / 2 - x0 * k, oy = y + (h - (y1 - y0) * k) / 2 - y0 * k;
+    for (const q of d.prims) {
+      if (q.k === 'dot') this.circle(q.at[0] * k + ox, q.at[1] * k + oy, q.r * k, q.fill);
+      else if (q.k === 'path') { const W = (q.w ?? 4) * k * MM; this.page.drawSvgPath(`M${q.pts.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('L')}${q.close ? 'Z' : ''}`, { x: ox * MM, y: this.y(oy), scale: k * MM, ...(q.fill ? { color: hex(q.fill) } : {}), ...(q.stroke ? { borderColor: hex(q.stroke), borderWidth: W / (k * MM), ...(q.dash ? { borderDashArray: [(W / (k * MM)) * 5, (W / (k * MM)) * 4] } : {}) } : {}) }); }
+      else {
+        const size = q.size * k * MM, bold = q.bold ?? false, W = this.width(q.t, size, bold), X = q.at[0] * k + ox, Y = q.at[1] * k + oy, back = q.align === 'left' ? 0 : q.align === 'right' ? W : W / 2;
+        if (q.box) this.rect(X - back - 0.4, Y - (size * 0.8) / MM, W + 0.8, (size * 1.02) / MM, q.box);
+        if (q.up) this.page.drawText(q.t, { x: X * MM, y: this.y(Y + back), size, font: bold ? this.b : this.r, color: hex(q.color ?? INK), rotate: degrees(90) }); else this.text(X - back, Y, q.t, size, { bold, color: q.color ?? INK });
+      }
+    }
+  }
   save() { return this.pdf.save(); }
 }
 
+/** Alışverişte işaretlemek için kutucuk */
+const d_box = (d: Doc, x: number, y: number) => d.rect(x, y - 2.7, 3, 3, undefined, SOFT, 0.2);
 function drawShape(d: Doc, s: Shape, x: number, y: number, w: number, h: number) {
   const c = s.cut, k = Math.min(w / c.w, h / c.h), W = c.w * k, H = c.h * k, X = x + (w - W) / 2, Y = y + (h - H) / 2, f = (p: readonly [number, number]) => [X + p[0] * k, Y + H - p[1] * k] as const, clip = (v: number, m: number) => Math.max(0, Math.min(m, v));
   d.rect(X, Y, W, H, '#fbfbf9', INK, 0.35);
@@ -73,22 +88,51 @@ export async function drawingsPdf(r: Production, f: Fonts) {
   }
   return d.save();
 }
+/** Kurulumcu ve tezgâhçı için ölçülü çizimler: üstten plan, duvar görünüşleri, tezgâhlar */
+export async function layoutPdf(p: Project, f: Fonts) {
+  const d = await Doc.create(f, 'Yerleşim planı', p.name), { views, tops } = layoutPlans(p);
+  for (const v of [...views, ...tops]) { d.add(true); d.text(12, 23, v.title, 15, { bold: true }); d.plan(v, 14, 29, 269, 158 - v.notes.length * 4); let y = 193 - (v.notes.length - 1) * 4; for (const n of v.notes) y = d.para(12, y, 273, n, 8, { color: SOFT }); }
+  return d.save();
+}
+/** Mutfağın bütünü için kurulum sırası; yalnız projede olan işler yazılır */
+export function installSteps(r: Production): [string, string][] {
+  const p = r.project, { leg, top } = p.style, it = r.cabinets.map((c) => c.item), has = (f: (i: (typeof it)[number]) => boolean) => it.some(f), up = it.filter((i) => i.spec.mount === 'wall' && i.spec.space !== 'hood' && i.spec.space !== 'filler'), zs = [...new Set(up.map((i) => Math.round(i.z)))].sort((a, b) => a - b), low = it.filter((i) => i.spec.mount === 'base' && !i.spec.space), H = Math.max(0, ...low.map((i) => i.spec.H)), o: [string, string][] = [];
+  if (r.partial) return o;
+  if (low.length) o.push(['Zemini ölç', `Su terazisiyle zeminin en yüksek yerini bul. Oradan ${leg + H} mm yukarıya, dolapların üst kenarı için duvara yatay bir çizgi çek. Su, gider, priz ve gaz yerlerini yerleşim planıyla karşılaştır.`]);
+  if (up.length) o.push(['Önce üst dolapları as', `Alt kenar çizgisi yerden ${zs.join(' ve ')} mm. Alttaki dolaplar yokken duvara daha rahat yaklaşırsın. En az iki kişi çalışın.`]);
+  if (has((i) => i.spec.type === 'corner')) o.push(['Köşe dolabından başla', 'Köşedeki dolabı yerine koy, terazile, sonra iki yana doğru ilerle. Köşedeki payı değiştirme: kapak ve kulp o boşlukta açılır.']); else if (low.length) o.push(['Alt dolapları yerleştir', 'Bir uçtan başla. Her dolabı ayaklarını çevirerek çizgiye ve teraziye getir.']);
+  if (r.hardware.some((h) => h.key === 'vida-komsu')) o.push(['Yan yana dolapları bağla', 'Ön kenarları mengeneyle aynı hizada sıkıştır. İçeriden, menteşe ve ray olmayan yerlerden 3 mm uçla ön delik aç ve dört tane 4×30 vida sık. İki yan panelin toplamı 36 mm olduğundan vida dışarı çıkmaz.']);
+  if (has((i) => i.off !== undefined)) o.push(['Adayı zemine sabitle', 'Her dolabı iki köşebentle zemine bağla. Delmeden önce yerden ısıtma ve tesisat hattı olmadığından emin ol.']);
+  if (has((i) => i.spec.space === 'filler')) o.push(['Dolgu parçalarını tak', 'K harfli parçalar duvarla dolap arasını kapatır. Duvar eğriyse boşluğu üstten ve alttan ölç, parçayı duvara bakan kenarından ona göre kes. Köşebentle içeriden yanındaki dolaba bağla.']);
+  if (r.worktop.length) o.push(['Tezgâhı koy', `Tezgâhçıya yerleşim planındaki ölçülü tezgâh sayfasını ver. ${top} mm tezgâhı dolapların üstüne koy, içeriden yukarı doğru vidala. ${r.worktop.some((t) => t.cuts.length) ? 'Evye ve ocak deliğini cihazın kendi şablonuyla açtır, kesilen kenarı silikonla kapat.' : ''}`.trim()]);
+  if (has((i) => !!i.spec.space && i.spec.space !== 'filler') || has((i) => !!i.spec.hob || i.spec.zones.some((z) => z.kind === 'oven' || z.kind === 'fridge'))) o.push(['Cihazları bağlat', 'Elektrik, gaz ve su bağlantısını yetkili kişi yapsın. Havalandırma boşluğu ve ocak üstü mesafe için cihazın kılavuzuna uy.']);
+  if (low.length) o.push(['Çekmece, kapak ve bazayı tak', 'Kapakları en son tak ve aralarını 3 mm’ye ayarla. Bazaları (BZ) ayaklara klipsle; zemine 3 mm boşluk kalır.']);
+  return o;
+}
 export async function guidePdf(r: Production, f: Fonts) {
   const d = await Doc.create(f, 'Montaj kılavuzu', r.project.name);
-  d.add(); d.text(12, 32, r.project.name, 26, { bold: true }); let y = d.para(12, 42, 180, 'Her parçanın etiketinde D3-2 gibi bir numara var: 3 numaralı dolabın 2 numaralı parçası. Dolapları sırayla kur; bir dolabın bütün parçalarını ayırmadan başlama.', 10.5) + 4;
+  d.add(); d.text(12, 32, r.project.name, 26, { bold: true }); let y = d.para(12, 42, 180, 'Her parçanın etiketinde D3-2 gibi bir numara var: 3 numaralı dolabın 2 numaralı parçası. C cihaz yerini, K dolgu parçasını, BZ bazayı gösterir. Dolapları sırayla kur; bir dolabın bütün parçalarını ayırmadan başlama.', 10.5) + 4;
   d.text(12, y, 'Gereken alet', 12, { bold: true }); y = d.para(12, y + 6, 180, 'Yıldız tornavida, ucu en az 90 mm. Dolap duvara asılacaksa ayrıca matkap, su terazisi ve ikinci bir kişi.', 10) + 3; d.text(12, y, 'Bilmen gereken üç şey', 12, { bold: true }); y += 6;
   for (const t of ['Kanallı ve delikli yüz her zaman dolabın içine bakar.', 'Bağlantı vidası tek tiptir: 4×30, havşa baş. Daha uzunu dış yüzü patlatır.', 'Vida kanala yatırılır; açıyı kanal verir. Baş, kanalın dibine oturunca dur.']) y = d.para(16, y, 176, `•  ${t}`, 10);
-  y += 6; d.table([['Dolap', 'Tip', 'Ölçü (G × D × Y)', 'Parça', 'Vida'], ...r.cabinets.map((c): Cell[] => [c.label, moduleDef(c.item.spec.type).name, `${c.item.spec.W} × ${c.item.spec.D} × ${c.item.spec.H}`, c.cabinet.instances.length, c.cabinet.screws.length])], [22, 74, 48, 22, 20], y, { size: 9 });
-  const same = new Map<string, string[]>(); for (const c of r.cabinets) { const k = JSON.stringify(c.item.spec); same.set(k, [...(same.get(k) ?? []), c.label]); }
+  y += 6; d.table([['Dolap', 'Tip', 'Ölçü (G × D × Y)', 'Parça', 'Vida'], ...r.cabinets.filter((c) => c.cabinet.instances.length && !c.item.spec.space).map((c): Cell[] => [c.label, moduleDef(c.item.spec.type).name, `${c.item.spec.W} × ${c.item.spec.D} × ${c.item.spec.H}`, c.cabinet.instances.length, c.cabinet.screws.length])], [22, 74, 48, 22, 20], y, { size: 9 });
+  const inst = installSteps(r); if (inst.length) {
+    d.add(); d.text(12, 25, 'Kurulum sırası', 18, { bold: true }); d.plan(topPlan(r.project), 25, 30, 160, 108); let q = 147;
+    inst.forEach(([t, x], i) => { d.circle(16, q - 1.3, 3.2, BLUE); d.text(16, q - 0.2, String(i + 1), 9, { bold: true, color: '#ffffff', center: true }); d.text(23, q, t, 10, { bold: true }); q = d.para(23, q + 4.6, 174, x, 8.5) + 2.2; });
+  }
+  const spaces = r.cabinets.filter((c) => c.cabinet.instances.length && c.item.spec.space); if (spaces.length) {
+    d.add(); d.text(12, 25, 'Cihaz kapağı ve dolgu parçaları', 18, { bold: true }); const q = d.para(12, 33, 184, 'Bu parçaların gövdesi yoktur. Makine kapağını bulaşık makinesinin kendi şablonuyla, dolgu parçasını yanındaki dolaba köşebentle bağla.', 9.5) + 3;
+    d.table([['Yer', 'Parça', 'Ölçü (mm)', 'Bağlantı'], ...spaces.flatMap((c) => c.cabinet.parts.map((p): Cell[] => [`${c.label}-${p.code}`, p.name, `${tr(p.size[0])} × ${tr(p.size[1])} × ${tr(p.size[2])}`, c.cabinet.hardware.map((h) => `${h.qty} ${h.name}`).join(', ') || 'Makinenin kendi bağlantısı']))], [22, 46, 52, 66], q, { size: 9, wrapLast: true });
+  }
+  const same = new Map<string, string[]>(); for (const c of r.cabinets.filter((q) => !q.item.spec.space)) { const k = JSON.stringify(c.item.spec); same.set(k, [...(same.get(k) ?? []), c.label]); }
   for (const [k, lab] of same) {
     const c = r.cabinets.find((q) => q.label === lab[0])!, cab = c.cabinet; void k;
-    d.add(); d.text(12, 26, lab.join(', '), 22, { bold: true }); d.text(12, 34, `${moduleDef(c.item.spec.type).name}, ${c.item.spec.W} × ${c.item.spec.D} × ${c.item.spec.H} mm`, 11, { color: SOFT }); d.drawing(exploded(cab), 14, 40, 182, 128, 3);
-    let ty = d.table([['No', 'Parça', 'Adet', 'Ölçü (mm)'], ...cab.parts.map((p): Cell[] => [`${lab[0]}-${p.code}`, p.name, p.qty, `${tr(p.size[0])} × ${tr(p.size[1])} × ${tr(p.size[2])}`])], [22, 88, 16, 60], 178, { size: 8.5 });
+    d.add(); d.text(12, 26, lab.join(', '), 22, { bold: true }); d.text(12, 34, `${moduleDef(c.item.spec.type).name}, ${c.item.spec.W} × ${c.item.spec.D} × ${c.item.spec.H} mm`, 11, { color: SOFT }); const eh = Math.max(70, Math.min(128, 226 - (cab.parts.length + 1) * 5.4 - cab.hardware.reduce((a, h) => a + (d.width(h.note ?? '', 8) > 76 ? 8.6 : 5), 9))); d.drawing(exploded(cab), 14, 40, 182, eh, 3);
+    let ty = d.table([['No', 'Parça', 'Adet', 'Ölçü (mm)'], ...cab.parts.map((p): Cell[] => [`${lab[0]}-${p.code}`, p.name, p.qty, `${tr(p.size[0])} × ${tr(p.size[1])} × ${tr(p.size[2])}`])], [22, 88, 16, 60], 50 + eh, { size: 8.5 });
     d.table([['Aksesuar', 'Miktar', 'Not'], ...cab.hardware.map((h): Cell[] => [h.name, `${h.qty} ${h.unit}`, h.note ?? ''])], [84, 24, 78], ty + 5, { size: 8, wrapLast: true });
-    const subs = cab.subs.length ? assembly(cab, cab.subs[0]!.id) : [], sets = [{ t: 'Gövde', s: assembly(cab) }, ...(subs.length ? [{ t: `Çekmece kutusu, ${cab.subs.length} adet`, s: subs }] : []), { t: 'Yerine yerleştirme', s: finishSteps(cab) }]; let no = 0;
+const boxes = drawerGroups(cab), sets = [{ t: 'Gövde', s: assembly(cab) }, ...boxes.map((g) => ({ t: boxes.length > 1 ? `Çekmece kutusu: ${g.names.join(', ')}` : `Çekmece kutusu, ${g.names.length} adet`, s: assembly(cab, g.id) })), { t: 'Yerine yerleştirme', s: finishSteps(cab) }]; let no = 0;
     for (const [i, { s, t }] of sets.flatMap((x) => x.s.map((s) => ({ s, t: x.t }))).entries()) {
       if (i % 4 === 0) { d.add(); d.text(12, 23, lab.join(', '), 13, { bold: true }); }
-      no++; const X = 12 + (i % 2) * 95, Y = 28 + Math.floor((i % 4) / 2) * 130; d.rect(X, Y, 91, 126, undefined, RULE, 0.3); d.circle(X + 8, Y + 8.5, 5, BLUE); d.text(X + 8, Y + 10.1, String(no), 13, { bold: true, color: '#ffffff', center: true }); d.text(X + 16, Y + 8, d.fit(s.title, 72, 10.5, true), 10.5, { bold: true }); d.text(X + 16, Y + 12.5, t, 7.5, { color: SOFT }); d.drawing(s.drawing, X + 5, Y + 18, 81, 82, 2.4); d.para(X + 5, Y + 106, 81, s.text, 8);
+      no++; const X = 12 + (i % 2) * 95, Y = 28 + Math.floor((i % 4) / 2) * 130; d.rect(X, Y, 91, 126, undefined, RULE, 0.3); d.circle(X + 8, Y + 8.5, 5, BLUE); d.text(X + 8, Y + 10.1, String(no), 13, { bold: true, color: '#ffffff', center: true }); d.text(X + 16, Y + 8, d.fit(s.title, 72, 10.5, true), 10.5, { bold: true }); d.text(X + 16, Y + 12.5, d.fit(t, 72, 7.5), 7.5, { color: SOFT }); d.drawing(s.drawing, X + 5, Y + 18, 81, 82, 2.4); d.para(X + 5, Y + 106, 81, s.text, 8);
     }
   }
   return d.save();
@@ -103,7 +147,8 @@ export async function bandPdf(r: Production, f: Fonts) {
   return d.save();
 }
 export async function shoppingPdf(r: Production, f: Fonts) {
-  const d = await Doc.create(f, 'Satın alma listesi', r.project.name), t = shopping(r); d.add(); d.text(12, 25, 'Satın alma listesi', 18, { bold: true }); d.table([['', ...t.rows[0]!], ...t.rows.slice(1).map((x) => ['', ...x])], [7, 88, 17, 16, 58], 36, { size: 9, wrapLast: true });
+  const d = await Doc.create(f, 'Satın alma listesi', r.project.name), t = shopping(r), priced = t.rows[0]!.length > 4; d.add(); d.text(12, 25, 'Satın alma listesi', 18, { bold: true });
+  d.table([['', ...t.rows[0]!], ...t.rows.slice(1).map((x) => ['', ...x])], priced ? [6, 72, 15, 13, 22, 20, 40] : [6, 88, 17, 16, 60], 36, { size: priced ? 8 : 9, wrapLast: true, box: true });
   return d.save();
 }
 export async function labelsPdf(r: Production, f: Fonts) {

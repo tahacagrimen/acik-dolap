@@ -25,6 +25,11 @@ jobs:
         run: |
           pip install ezdxf
           python scripts/dxf-denetle.py ornek-cikti/dxf
+      - name: Denetlenen derlemeyi yayın için sakla
+        if: github.event_name == 'push'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: apps/web/dist
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -38,3 +43,22 @@ jobs:
           curl -fsSI localhost:8080/ | grep -qi content-security-policy
           wasm=$(docker compose -f deploy/compose.yml exec -T web ls /usr/share/nginx/html/assets | grep '\.wasm$')
           curl -fsSI "localhost:8080/assets/$wasm" | grep -qi 'application/wasm'
+          curl -fsSI localhost:8080/sw.js | grep -qi 'cache-control: no-cache'
+          curl -fsS localhost:8080/manifest.json | grep -q '"start_url"'
+  yayinla:
+    # yalnız main'e gönderilen ve bütün denetimlerden geçen sürüm yayına girer
+    if: github.event_name == 'push'
+    needs: [denetle, docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    concurrency:
+      group: pages
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v5

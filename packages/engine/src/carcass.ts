@@ -1,4 +1,4 @@
-import { JOINT, channelOps, depthRows, derived, hole, notchOps, rearRows, screwMat, sideOps, type Level } from './joint.ts';
+import { FRONT_RAIL, JOINT, channelOps, depthRows, derived, frontRailOps, hole, notchOps, rearRows, screwMat, sideOps, type Level } from './joint.ts';
 import { apply, frame, mul } from './mat.ts';
 import type { Banding, Cabinet, Group, Instance, Mat, Op, Part, Role, ScrewInstance, Stock } from './types.ts';
 
@@ -8,7 +8,7 @@ export class Builder {
   add(p: { name: string; role: Role; size: [number, number, number]; ops?: Op[]; band?: Partial<Banding>; grain?: 'x' | 'y'; stock?: Stock }, id: string, m: Mat, group: Group, sub?: string): Instance {
     const n = (v: number) => Math.round(v * 1e4) / 1e4, size = p.size.map(n) as Part['size'], ops = p.ops ?? [];
     const banding: Banding = { x0: false, x1: false, y0: false, y1: false, ...p.band }, grain = p.grain ?? 'y', stock = p.stock ?? 'carcass';
-    const sig = JSON.stringify([p.role === 'horizontal' ? p.name.startsWith('Kuşak') : p.role, size, ops.map(canon).sort(), banding, grain, stock]);
+    const sig = JSON.stringify([p.role === 'horizontal' ? p.name === 'Ön kuşak' : p.role, size, ops.map(canon).sort(), banding, grain, stock]);
     let q = this.parts.get(sig);
     if (!q) this.parts.set(sig, (q = { key: `p${this.parts.size + 1}`, code: '', name: p.name, role: p.role, size, ops, banding, grain, stock, qty: 0 }));
     else if (!q.name.split(' / ').includes(p.name)) q.name += ` / ${p.name}`;
@@ -39,6 +39,8 @@ export interface CarcassInput {
   W: number; D: number; H: number; t: number;
   horizontals: Horizontal[];
   rearPitch: number;
+  /** Üst panel yerine önde dik kuşak */
+  frontRail?: boolean;
   backOps?: Op[];
   /** Yan panel iç yüzüne ek işlemler: dolap koordinatında y (önden) ve z */
   sideExtra?: { side: 'L' | 'R' | 'both'; y: number; z: number; d: number; depth: number; through?: boolean; name: string }[];
@@ -67,13 +69,17 @@ export function carcass(b: Builder, c: CarcassInput) {
     const z = (v: number) => (right ? H - v : v), S = right ? 'R' : 'L';
     const extra = (c.sideExtra ?? []).filter((e) => e.side === 'both' || e.side === S).map((e) => hole(e.name, e.y, z(e.z), e.d, e.through ? t : e.depth, e.through));
     const m: Mat = right ? frame([0, 1, 0], [0, 0, -1], [-1, 0, 0], [W, 0, H]) : frame([0, 1, 0], [0, 0, 1], [1, 0, 0], [0, 0, 0]);
-    b.add({ name: c.names?.side ?? 'Yan panel', role: c.roles?.side ?? 'side', size: [D, H, t], ops: [...sideOps(D, H, t, levels(right), rear.map(z)), ...extra], band: { x0: c.bandSideFront ?? true }, grain: c.sub ? 'x' : 'y' }, id(`yan_${S}`), mul(F, m), g, c.sub);
+    b.add({ name: c.names?.side ?? 'Yan panel', role: c.roles?.side ?? 'side', size: [D, H, t], ops: [...sideOps(D, H, t, levels(right), rear.map(z)), ...(c.frontRail ? frontRailOps(H, t, right) : []), ...extra], band: { x0: c.bandSideFront ?? true }, grain: c.sub ? 'x' : 'y' }, id(`yan_${S}`), mul(F, m), g, c.sub);
   }
   const hosts: { id: string; m: Mat; rows: number[] }[] = [];
   for (const h of c.horizontals) {
     const rows = h.rows ?? depthRows(D, t), y0 = 0.1 + (h.from ?? 0), depth = h.depth ?? L, ops = [...(h.notch === false ? [] : notchOps(U, t)), ...channelOps(U, rows), ...(h.ops ?? [])];
     const m = h.face === 'up' ? frame([1, 0, 0], [0, 1, 0], [0, 0, 1], [d.xc, y0, h.z]) : frame([-1, 0, 0], [0, 1, 0], [0, 0, -1], [W - d.xc, y0, h.z + t]);
     b.add({ name: h.name, role: h.role ?? 'horizontal', size: [U, depth, t], ops, band: { y0: true }, grain: 'x' }, id(h.id), mul(F, m), g, c.sub); hosts.push({ id: h.id, m, rows });
+  }
+  if (c.frontRail) {
+    const m = frame([-1, 0, 0], [0, 0, 1], [0, 1, 0], [W - d.xc, lip, H - FRONT_RAIL.h]), rows = [...FRONT_RAIL.rows];
+    b.add({ name: 'Ön kuşak', role: 'horizontal', size: [U, FRONT_RAIL.h, t], ops: channelOps(U, rows), band: { y0: true }, grain: 'x' }, id('kusak_on'), mul(F, m), g, c.sub); hosts.push({ id: 'kusak_on', m, rows });
   }
   const mb = frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [d.xc, D - lip, 0]);
   b.add({ name: c.names?.back ?? 'Arkalık', role: c.roles?.back ?? 'back', size: [U, H, t], ops: [...channelOps(U, rear), ...(c.backOps ?? [])], grain: c.sub ? 'x' : 'y' }, id('arka'), mul(F, mb), g, c.sub);
