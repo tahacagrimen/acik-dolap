@@ -1,33 +1,37 @@
 import { OrbitControls } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
-import { apply, type Cabinet, type Mat as M, type Vec3 } from '@acik-dolap/engine';
-import type { Kernel } from '@acik-dolap/geometry';
-import { finish, type Style } from '@acik-dolap/planner';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { BufferAttribute, BufferGeometry, EdgesGeometry, Matrix4 } from 'three';
-import wasm from 'manifold-3d/manifold.wasm?url';
+import { apply, screwAxis, type Vec3 } from '@acik-dolap/engine';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { NeutralToneMapping } from 'three';
+import { Guide } from './Guide.tsx';
+import { Dots, Lights, ORANGE, colorOf, headOf, mat4, useFit, useParts, type PartGeo, type Shown } from './parts.tsx';
 
-const toGeo = (d: { positions: Float32Array; normals: Float32Array }) => { const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(d.positions, 3)); g.setAttribute('normal', new BufferAttribute(d.normals, 3)); return g; };
-const mat4 = (m: M, d: Vec3) => new Matrix4().set(m[0], m[1], m[2], m[3] + d[0], m[4], m[5], m[6], m[7] + d[1], m[8], m[9], m[10], m[11] + d[2], 0, 0, 0, 1);
-
+const Fit = ({ r }: { r: number }) => { useFit(r, 0); return null; };
+const mul3 = (v: Vec3, q: number): Vec3 => [v[0] * q, v[1] * q, v[2] * q], sum = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 /** Dolabı kesilecek gerçek geometrisiyle gösterir: kanallar, yuvalar, delikler ve vidalar */
-export function Inspect({ cabinet: c, style, title, onClose }: { cabinet: Cabinet; style: Style; title: string; onClose: () => void }) {
-  const [k, setK] = useState<Kernel>(), [fail, setFail] = useState(false), [e, setE] = useState(0.45), [fronts, setFronts] = useState(!c.instances.some((i) => i.group === 'carcass')), box = useRef<HTMLDialogElement>(null);
-  useEffect(() => { box.current?.showModal(); import('@acik-dolap/geometry').then((g) => g.loadKernel(wasm)).then(setK, () => setFail(true)); }, []);
-  const geo = useMemo(() => { if (!k) return undefined; const s = k.screw(), screw = toGeo(k.mesh(s)); s.delete(); return { screw, parts: new Map(c.parts.map((p) => { const q = k.part(p), g = toGeo(k.mesh(q)); q.delete(); return [p.key, { g, l: new EdgesGeometry(g, 25), front: p.stock === 'front' }]; })) }; }, [k, c]);
-  const { W, D, H } = c.spec, move = useMemo(() => { const o = new Map<string, Vec3>(), stock = new Map(c.parts.map((p) => [p.key, p])); for (const i of c.instances) { const mid = apply(i.m, stock.get(i.part)!.size.map((v) => v / 2) as Vec3); o.set(i.id, i.id === 'yan_L' ? [-W * 0.55, 0, 0] : i.id === 'yan_R' ? [W * 0.55, 0, 0] : i.id === 'arka' ? [0, D * 0.55, 0] : i.id === 'gorunen_L' ? [-W * 0.85, 0, 0] : i.id === 'gorunen_R' ? [W * 0.85, 0, 0] : i.id === 'gorunen_arka' ? [0, D * 0.95, 0] : i.id === 'kusak_on' ? [0, -D * 0.4, H * 0.12] : i.group === 'front' ? [0, -D * 0.95, 0] : i.group === 'drawer' ? [0, -D * 0.55, 0] : [0, 0, (mid[2] - H / 2) * 0.55]); } return o; }, [c, W, D, H]);
-  const size = Math.max(W, D, H) / 1000, sh = (v: Vec3, q: number): Vec3 => [v[0] * q, v[1] * q, v[2] * q];
+function Pieces({ d, geo }: { d: Shown; geo: PartGeo }) {
+  const c = d.cabinet, { W, D, H } = c.spec, single = !c.instances.some((i) => i.group === 'carcass'), [e, setE] = useState(single ? 0 : 0.45), [fronts, setFronts] = useState(single);
+  const move = useMemo(() => new Map(c.instances.map((i): [string, Vec3] => { const mid = apply(i.m, geo.parts.get(i.part)!.size.map((v) => v / 2) as Vec3); return [i.id, i.id === 'yan_L' ? [-W * 0.55, 0, 0] : i.id === 'yan_R' ? [W * 0.55, 0, 0] : i.id === 'arka' ? [0, D * 0.55, 0] : i.id === 'gorunen_L' ? [-W * 0.85, 0, 0] : i.id === 'gorunen_R' ? [W * 0.85, 0, 0] : i.id === 'gorunen_arka' ? [0, D * 0.95, 0] : i.id === 'kusak_on' ? [0, -D * 0.4, H * 0.12] : i.group === 'front' ? [0, -D * 0.95, 0] : i.group === 'drawer' ? [0, -D * 0.55, 0] : [0, 0, (mid[2] - H / 2) * 0.55]]; })), [c, geo, W, D, H]);
+  const screws = useMemo(() => c.screws.map((s) => ({ s, at: sum(mul3(move.get(s.host)!, e), mul3(screwAxis(s.m), Math.min(1, e * 3) * 38)) })), [c, move, e]), dots = useMemo(() => screws.map(({ s, at }) => sum(headOf(s.m), at)), [screws]);
   return (
-    <dialog ref={box} className="incele" onClose={onClose} aria-label={`${title}: birleşim`}>
-      <header><h2>{title}: kesilecek parçalar</h2><button className="yalin" onClick={() => box.current?.close()}>Kapat</button></header>
-      <div className="sahne">
-        {geo ? <Canvas dpr={[1, 2]} camera={{ fov: 36, near: 0.02, far: 40, position: [size * 1.9, size * 1.25, size * 2.7] }}><color attach="background" args={['#e7eaee']} /><hemisphereLight args={['#ffffff', '#b9b2a5', 1.7]} /><directionalLight position={[3, 5, 6]} intensity={2} /><directionalLight position={[-4, 2, -2]} intensity={0.5} /><OrbitControls makeDefault minDistance={0.2} maxDistance={12} />
-          <group rotation={[-Math.PI / 2, 0, 0]} scale={0.001}><group position={[-W / 2, -D / 2, -H / 2]}>
-            {c.instances.filter((i) => fronts || (i.group !== 'front' && i.group !== 'cover')).map((i) => { const p = geo.parts.get(i.part)!; return <group key={i.id} matrixAutoUpdate={false} matrix={mat4(i.m, sh(move.get(i.id)!, e))}><mesh geometry={p.g}><meshStandardMaterial color={finish(p.front ? style.front : style.carcass).color} roughness={0.7} /></mesh><lineSegments geometry={p.l}><lineBasicMaterial color="#2a2f37" /></lineSegments></group>; })}
-            {c.screws.map((s) => { const v = sh(move.get(s.host)!, e), ax: Vec3 = [s.m[2], s.m[6], s.m[10]], q = Math.min(1, e * 3) * 38; return <mesh key={s.id} geometry={geo.screw} matrixAutoUpdate={false} matrix={mat4(s.m, [v[0] + ax[0] * q, v[1] + ax[1] * q, v[2] + ax[2] * q])}><meshStandardMaterial color="#e8590c" roughness={0.4} /></mesh>; })}
-          </group></group></Canvas> : <p className="bekle">{fail ? 'Geometri çekirdeği yüklenemedi. Sayfayı yenileyip yeniden dene.' : 'Parçalar kesiliyor…'}</p>}
-      </div>
-      <footer><label className="kaydir">Ayır<input type="range" min={0} max={1} step={0.01} value={e} onChange={(v) => setE(Number(v.target.value))} /></label><label className="onay"><input type="checkbox" checked={fronts} onChange={(v) => setFronts(v.target.checked)} />Kapakları ve görünen panelleri göster</label><p>{c.instances.length} parça, {c.screws.length} vida. Turuncu parçalar 4×30 vida.</p></footer>
-    </dialog>
+    <div className="parcalar">
+      <div className="sahne"><Canvas dpr={[1, 2]} frameloop="demand" gl={{ toneMapping: NeutralToneMapping }} camera={{ fov: 36, near: 0.02, far: 60 }}><Fit r={(Math.hypot(W, D, H) / 2000) * (single ? 1.05 : 1.45)} /><color attach="background" args={['#e7eaee']} /><Lights /><OrbitControls makeDefault enableDamping={false} minDistance={0.2} maxDistance={12} />
+        <group rotation={[-Math.PI / 2, 0, 0]} scale={0.001}><group position={[-W / 2, -D / 2, -H / 2]}>
+          {c.instances.filter((i) => fronts || (i.group !== 'front' && i.group !== 'cover')).map((i) => { const p = geo.parts.get(i.part)!; return <group key={i.id} matrixAutoUpdate={false} matrix={mat4(i.m, mul3(move.get(i.id)!, e))}><mesh geometry={p.g}><meshStandardMaterial color={colorOf(d, p.front)} roughness={0.7} /></mesh><lineSegments geometry={p.l}><lineBasicMaterial color="#2a2f37" /></lineSegments></group>; })}
+          {screws.map(({ s, at }) => <mesh key={s.id} geometry={geo.screw} matrixAutoUpdate={false} matrix={mat4(s.m, at)}><meshStandardMaterial color={ORANGE} roughness={0.4} /></mesh>)}{dots.length > 0 && <Dots at={dots} size={6} />}
+        </group></group></Canvas></div>
+      <footer>{!single && <><label className="kaydir">Ayır<input type="range" min={0} max={1} step={0.01} value={e} onChange={(v) => setE(Number(v.target.value))} /></label><label className="onay"><input type="checkbox" checked={fronts} onChange={(v) => setFronts(v.target.checked)} />Kapakları ve görünen panelleri göster</label></>}<p>{c.instances.length} parça{c.screws.length ? `, ${c.screws.length} vida. Turuncu noktalar 4×30 vidaların yeridir.` : '.'}</p></footer>
+    </div>
   );
+}
+/** Dolabın kurulumu ve parçaları. Gövdesi olmayan parçada (dolgu, makine kapağı) kurulum adımı yoktur. */
+export function CabinetView({ d, code, head }: { d: Shown; code?: string; head: (tabs: ReactNode) => ReactNode }) {
+  const geo = useParts(d.cabinet), steps = !d.cabinet.spec.space, [tab, setTab] = useState<'adim' | 'parca'>(steps ? 'adim' : 'parca');
+  return <>{head(steps && <div className="hapgrup gecis" role="group" aria-label="Görünüm"><button aria-pressed={tab === 'adim'} onClick={() => setTab('adim')}>Kurulum</button><button aria-pressed={tab === 'parca'} onClick={() => setTab('parca')}>Parçalar</button></div>)}
+    {!geo || geo === 'hata' ? <p className="bekle">{geo ? 'Geometri çekirdeği yüklenemedi. Sayfayı yenileyip yeniden dene.' : 'Parçalar hazırlanıyor…'}</p> : tab === 'adim' ? <Guide d={d} geo={geo} {...(code ? { code } : {})} /> : <Pieces d={d} geo={geo} />}</>;
+}
+export function Inspect({ d, title, link, say, onClose }: { d: Shown; title: string; link: string; say: (t: string) => void; onClose: () => void }) {
+  const box = useRef<HTMLDialogElement>(null); useEffect(() => { box.current?.showModal(); }, []);
+  const copy = () => { navigator.clipboard.writeText(link).then(() => say('Kurulum bağlantısı kopyalandı. Açan kişi yalnız bu dolabı görür.'), () => say('Bağlantı kopyalanamadı. Tarayıcının pano iznini kontrol et.')); };
+  return <dialog ref={box} className="incele" onClose={onClose} aria-label={`${title}: kurulum`}><CabinetView d={d} head={(tabs) => <header><h2>{title}</h2>{tabs}<span className="sag"><button className="yalin" onClick={copy}>Bağlantıyı kopyala</button><button className="yalin kare" aria-label="Kapat" onClick={() => box.current?.close()}>✕</button></span></header>} /></dialog>;
 }

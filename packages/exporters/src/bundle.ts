@@ -1,17 +1,17 @@
 import type { Kernel } from '@acik-dolap/geometry';
-import { layoutPlans, planSvg, produce, produceTrial, type Production, type Project } from '@acik-dolap/planner';
+import { layoutPlans, planSvg, produce, produceTrial, type Offcut, type Production, type Project } from '@acik-dolap/planner';
 import type { SheetSize } from '@acik-dolap/nesting';
 import { strToU8, zipSync } from 'fflate';
 import { partDxf, sheetDxf } from './dxf.ts';
 import { camOptions, type CamOptions, type Dialect, type Single } from './ayar.ts';
-import { minutes, sheetGcode } from './gcode.ts';
+import { minutes, ownTag, sheetGcode } from './gcode.ts';
 import { glb } from './glb.ts';
 import { bandPdf, drawingsPdf, guidePdf, labelsPdf, layoutPdf, shoppingPdf, type Fonts } from './pdf.ts';
 import { partSvg, sheetSvg } from './svg.ts';
-import { bandList, csv, cutList, opList, shopping, xlsx } from './tables.ts';
+import { bandList, csv, cutList, leftList, opList, shopping, xlsx } from './tables.ts';
 import { slug } from './text.ts';
 
-export interface BundleOptions { kernel: Kernel; fonts: Fonts; dialects?: Dialect[]; sheet?: SheetSize; cam?: Partial<CamOptions>; /** yalnız bu dolaplar */ only?: string[]; onStep?: (name: string) => void | Promise<void> }
+export interface BundleOptions { kernel: Kernel; fonts: Fonts; dialects?: Dialect[]; sheet?: SheetSize; cam?: Partial<CamOptions>; /** yalnız bu dolaplar */ only?: string[]; /** etiketteki QR'ın açtığı site, sonunda / ile */ site?: string; /** önce kullanılacak, elde kalan levha parçaları */ own?: Offcut[]; onStep?: (name: string) => void | Promise<void> }
 export class ProductionError extends Error { constructor(readonly reasons: string[]) { super(reasons.join('\n')); } }
 /** Üretime engel bir sorun varsa dosya vermez */
 export function assertProducible(r: Production) {
@@ -19,30 +19,30 @@ export function assertProducible(r: Production) {
   if (bad.length) throw new ProductionError([...new Set(bad)]);
 }
 export async function bundle(p: Project, o: BundleOptions): Promise<Map<string, Uint8Array>> {
-  const r = produce(p, o.sheet, o.only), f = new Map<string, Uint8Array>(), put = (n: string, d: string | Uint8Array) => f.set(n, typeof d === 'string' ? strToU8(d) : d), step = async (n: string) => { await o.onStep?.(n); };
+  const r = produce(p, o.sheet, o.only, o.own), f = new Map<string, Uint8Array>(), put = (n: string, d: string | Uint8Array) => f.set(n, typeof d === 'string' ? strToU8(d) : d), step = async (n: string) => { await o.onStep?.(n); };
   assertProducible(r);
   await step('DXF ve SVG');
-  for (const s of r.stocks) s.result.sheets.forEach((_, i) => { const n = `${slug(s.key)}-levha-${i + 1}`; put(`dxf/levhalar/${n}.dxf`, sheetDxf(r, s, i)); put(`svg/levhalar/${n}.svg`, sheetSvg(r, s, i)); });
+  for (const s of r.stocks) s.result.sheets.forEach((_, i) => { const n = `${slug(s.key)}-levha-${i + 1}${ownTag(s, i)}`; put(`dxf/levhalar/${n}.dxf`, sheetDxf(r, s, i)); put(`svg/levhalar/${n}.svg`, sheetSvg(r, s, i)); });
   for (const s of r.shapes) { const n = `${s.code}-${slug(s.part.name)}`, t = `${s.code} ${s.part.name} x${s.pieces.length}`; put(`dxf/parcalar/${n}.dxf`, partDxf(s.cut, t)); put(`svg/parcalar/${n}.svg`, partSvg(s.cut, t)); }
   await step('G-code');
   for (const dialect of o.dialects ?? ['grbl']) for (const s of r.stocks) s.result.sheets.forEach((_, i) => { for (const g of sheetGcode(r, s, i, camOptions({ ...o.cam, dialect }))) put(`gcode/${dialect}/${slug(s.key)}-${g.name}.nc`, g.text); });
   for (const [n, d] of trialFiles(p, o.dialects ?? ['grbl'], o.cam)) put(`deneme-kosesi/${n}`, d);
   await step('Listeler');
-  const T = [cutList(r), bandList(r), shopping(r), opList(r)]; put('listeler/kesim-listesi.csv', csv(T[0]!)); put('listeler/cnc-islemleri.csv', csv(T[3]!)); put('listeler/listeler.xlsx', xlsx(T));
+  const T = [cutList(r), bandList(r), shopping(r), opList(r)]; put('listeler/kesim-listesi.csv', csv(T[0]!)); put('listeler/cnc-islemleri.csv', csv(T[3]!)); put('listeler/listeler.xlsx', xlsx([...T, leftList(r)]));
   await step('Teknik çizimler'); put('pdf/teknik-cizimler.pdf', await drawingsPdf(r, o.fonts));
-  await step('Montaj kılavuzu'); put('pdf/montaj-kilavuzu.pdf', await guidePdf(r, o.fonts));
+  await step('Montaj kılavuzu'); put('pdf/montaj-kilavuzu.pdf', await guidePdf(r, o.fonts, o.site));
   if (!r.partial) { await step('Yerleşim planı'); put('pdf/yerlesim-plani.pdf', await layoutPdf(p, o.fonts)); const l = layoutPlans(p); [...l.views, ...l.tops].forEach((v, i) => put(`svg/yerlesim/${i + 1}-${slug(v.title.split(':')[0]!)}.svg`, planSvg(v).replace('font-family="inherit"', 'font-family="sans-serif"'))); }
-  await step('Etiketler'); put('pdf/kenar-bantlama.pdf', await bandPdf(r, o.fonts)); put('pdf/satin-alma.pdf', await shoppingPdf(r, o.fonts)); put('pdf/qr-etiketler.pdf', await labelsPdf(r, o.fonts));
+  await step('Etiketler'); put('pdf/kenar-bantlama.pdf', await bandPdf(r, o.fonts)); put('pdf/satin-alma.pdf', await shoppingPdf(r, o.fonts)); put('pdf/qr-etiketler.pdf', await labelsPdf(r, o.fonts, o.site));
   await step('3D model'); put('model/mutfak.glb', glb(r, o.kernel));
   put('proje.json', JSON.stringify(p, null, 1)); put('BENIOKU.txt', README(r));
   return f;
 }
 export async function single(kind: Single, p: Project, o: Omit<BundleOptions, 'kernel' | 'onStep'>): Promise<{ name: string; type: string; data: Uint8Array }> {
-  const pdf = async (name: string, f: (r: Production, x: Fonts) => Promise<Uint8Array>) => ({ name: `${name}.pdf`, type: 'application/pdf', data: await f(r, o.fonts) });
+  const pdf = async (name: string, f: (r: Production, x: Fonts, site?: string) => Promise<Uint8Array>) => ({ name: `${name}.pdf`, type: 'application/pdf', data: await f(r, o.fonts, o.site) });
   if (kind === 'yerlesim') return { name: 'yerlesim-plani.pdf', type: 'application/pdf', data: await layoutPdf(p, o.fonts) };
   if (kind === 'deneme') return { name: 'deneme-kosesi.zip', type: 'application/zip', data: zip(new Map([...trialFiles(p, o.dialects ?? ['grbl'], o.cam)].map(([n, t]) => [n, strToU8(t)]))) };
-  const r = produce(p, o.sheet, o.only); assertProducible(r);
-  if (kind === 'listeler') return { name: 'listeler.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', data: xlsx([cutList(r), bandList(r), shopping(r), opList(r)]) };
+  const r = produce(p, o.sheet, o.only, o.own); assertProducible(r);
+  if (kind === 'listeler') return { name: 'listeler.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', data: xlsx([cutList(r), bandList(r), shopping(r), opList(r), leftList(r)]) };
   return kind === 'kilavuz' ? pdf('montaj-kilavuzu', guidePdf) : kind === 'satinalma' ? pdf('satin-alma', shoppingPdf) : kind === 'etiketler' ? pdf('etiketler', labelsPdf) : pdf('teknik-cizimler', drawingsPdf);
 }
 /** Asıl levhadan önce kesilecek küçük köşenin dosyaları */
@@ -73,12 +73,12 @@ const README = (r: Production) => `${r.project.name}
 
 KLASÖRLER
 deneme-kosesi  Önce bunu kes: birleşimi küçük bir parçada dener
-dxf/levhalar   Yerleştirilmiş levhalar. Katman adı işlemi söyler: FREZE_D10_Z8_2 = Ø10 freze, 8,2 mm derin, çizginin üstünden.
+dxf/levhalar   Yerleştirilmiş levhalar. Katman adı işlemi söyler: FREZE_D10_Z8_2 = Ø10 freze, 8,2 mm derin, çizginin üstünden.${r.stocks.some((s) => s.result.sizes.some((z) => z.own !== undefined)) ? '\n               Adında elde-kalan yazanlar yeni levhaya değil, o ölçüdeki parçana kesilir.' : ''}
 dxf/parcalar   Tek tek parçalar
 svg            Aynı parçaların önizlemesi
 gcode          Z0 levhanın üst yüzü, X0 Y0 sol alt köşe. grbl: takım başına bir dosya. mach3: takım değişimli tek dosya.
 listeler       Kesim listesi (CSV) ve bütün listeler (Excel)
-pdf            Teknik çizim, montaj kılavuzu, yerleşim planı (tezgâh ölçüleri içinde), bant, satın alma, QR etiket (A4, 3×8, 70×37 mm)
+pdf            Teknik çizim, montaj kılavuzu, yerleşim planı (tezgâh ölçüleri içinde), bant, satın alma, QR etiket (A4, 3×8, 70×37 mm; telefonla okutunca o dolabın 3D kurulumu açılır)
 model          3D model (GLB)
 proje.json     Tasarımı planlayıcıda yeniden açmak için
 `;

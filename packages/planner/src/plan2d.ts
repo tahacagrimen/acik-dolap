@@ -2,7 +2,7 @@ import { aabb, type Vec2 } from '@acik-dolap/engine';
 import { finish } from './palette.ts';
 import { cabinetOf, clearance, labels, plinthRuns, worktops, type Top } from './place.ts';
 import { lights } from './production.ts';
-import { UTILITY_NAMES, at, block, bounds, columnBlock, isFree, itemBlock, outline, range, toWall, wallLetter, wallLength, wallName, walls, type Item, type Opening, type Project, type Room, type Wall } from './room.ts';
+import { UTILITY_NAMES, at, block, bounds, columnBlock, frontOf, isFree, itemBlock, outline, range, toWall, wallLetter, wallLength, wallName, walls, type Item, type Opening, type Project, type Room, type Wall } from './room.ts';
 
 /** Ölçülü 2B çizim. Birim mm, y aşağı. Aynı çizim ekranda SVG, dosyada PDF olur. */
 export type Prim =
@@ -44,9 +44,9 @@ export function topPlan(p: Project, simple: boolean | 'harf' = false): Plan {
   poly(outline(r, wall), { fill: '#c9cdd4' }); poly(r.pts, { fill: '#ffffff', stroke: INK, w: 0.2 * u });
   for (const o of r.openings) { box(o.wall, o.x, o.x + o.w, -wall, 0, { fill: o.kind === 'door' ? '#ffffff' : '#cfe2f1', stroke: INK, w: 0.12 * u }); if (!simple) for (const l of leaves(r, o)) s.path([l.hinge, ...l.arc.slice().reverse()].map(F), { stroke: SOFT, w: 0.1 * u, dash: true }); }
   for (const c of r.columns) poly(columnBlock(c, 1).p, { fill: '#c9cdd4', stroke: INK, w: 0.12 * u });
-  const low = p.items.filter((i) => i.spec.mount !== 'wall'), high = p.items.filter((i) => i.spec.mount === 'wall'), front = finish(p.style.front).color, top = finish(p.style.worktop).color, tops = worktops(p);
+  const low = p.items.filter((i) => i.spec.mount !== 'wall'), high = p.items.filter((i) => i.spec.mount === 'wall'), front = (i: Item) => finish(frontOf(p.style, i)).color, top = finish(p.style.worktop).color, tops = worktops(p);
   for (const t of tops) poly([at(r, t.wall, t.x0, t.y0), at(r, t.wall, t.x1, t.y0), at(r, t.wall, t.f1, t.y1), at(r, t.wall, t.f0, t.y1)], { fill: simple ? top : '#f1f2f4', stroke: SOFT, w: 0.1 * u });
-  for (const i of low) box(i.wall, i.x, i.x + i.spec.W, i.off ?? 0, (i.off ?? 0) + i.spec.D, i.spec.mount === 'tall' ? { fill: simple ? front : '#dfe3ea', stroke: INK, w: 0.16 * u } : { ...(simple ? {} : { fill: i.spec.space ? '#ffffff' : '#f1f2f4' }), stroke: INK, w: (simple ? 0.12 : 0.16) * u });
+  for (const i of low) box(i.wall, i.x, i.x + i.spec.W, i.off ?? 0, (i.off ?? 0) + i.spec.D, i.spec.mount === 'tall' ? { fill: simple ? front(i) : '#dfe3ea', stroke: INK, w: 0.16 * u } : { ...(simple ? {} : { fill: i.spec.space ? '#ffffff' : '#f1f2f4' }), stroke: INK, w: (simple ? 0.12 : 0.16) * u });
   if (simple === 'harf') for (const w of walls(r)) { const [x, y] = F(at(r, w, wallLength(r, w) / 2, -wall - 1.7 * u)); s.text([x, y + 0.8 * u], wallLetter(w), 2.3, { bold: true, color: SOFT }); }
   if (simple) return s.done('Üstten');
   for (const t of tops) for (const c of t.cuts) { const w = Math.min(560, c.W - 60) / 2; box(t.wall, t.x0 + c.x - w, t.x0 + c.x + w, t.y1 - 560, t.y1 - 90, { stroke: SOFT, w: 0.1 * u, fill: '#ffffff' }); }

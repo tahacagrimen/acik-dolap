@@ -18,13 +18,16 @@
 - [x] Serbest oda çizimi ve eğik duvar
 - [x] Planda ve 3D'de sürükle bırak: dolap, kapı, pencere, kolon, tesisat
 - [x] Üst dolap altına LED çıtası
+- [x] Üst dolaplara ya da tek dolaba ayrı kapak rengi
+- [ ] Birden çok dolabı birlikte seçip taşıma
 - [ ] Eğimli tavan
 
 ## Üretim
 
 - [x] Makine profilleri: ilerleme, devir, geçiş derinliği
 - [x] Yalnız seçilen dolapları üretme
-- [ ] Artan parçaları sonraki işte kullanma
+- [x] Artan parçaları sonraki işte kullanma
+- [x] Adım adım 3D kurulum ve onu açan etiket QR'ı
 - [ ] Çerçeveli kapak (dış yüz işleneceği için ayrı akış ister)
 
 ## Ortak kullanım

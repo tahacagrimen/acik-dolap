@@ -1,8 +1,10 @@
-import { cabinetOf, find, isFree, labels, problems, wallLetter, walls, wallName, type Problem } from '@acik-dolap/planner';
+import { guideLink } from '@acik-dolap/exporters/kurulum';
+import { cabinetOf, find, frontOf, isFree, labels, problems, wallLetter, walls, wallName, type Problem } from '@acik-dolap/planner';
+import { moduleDef } from '@acik-dolap/engine';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { cancelDrag } from './drag.ts';
 import { DrawBar, Plan } from './plan/Plan.tsx';
-import { toLink } from './share.ts';
+import { site, toLink } from './share.ts';
 import { useStore, type Drawer } from './store.ts';
 import { FileInput, HelpDialog, ProjectsDialog, StartDialog } from './ui/Dialogs.tsx';
 import { Overlay } from './ui/Overlay.tsx';
@@ -83,7 +85,7 @@ export function App() {
         <div className="hapgrup sagda" data-panel data-kenar="t">{s.unsaved && <span className="kayitsiz" role="alert">Tarayıcı kaydetmiyor. Dosyaya kaydet.</span>}{undo}<Tool n="paylas" label="Paylaşım bağlantısını kopyala" onClick={share} />{design && <button className="birincil" onClick={() => set({ screen: 'uretim' })}>Üretim</button>}</div>
       </header>
       {design ? <Design /> : <Production />}
-      {item && <Suspense><Inspect cabinet={cabinetOf(p, item.spec)} style={p.style} title={labels(p).get(item.id)!} onClose={() => set({ inspect: undefined })} /></Suspense>}
+      {item && <Suspense><Inspect key={item.id} d={{ cabinet: cabinetOf(p, item.spec), label: labels(p).get(item.id)!, carcass: p.style.carcass, front: frontOf(p.style, item) }} title={`${labels(p).get(item.id)!}: ${moduleDef(item.spec.type).name}`} link={guideLink(site(), labels(p).get(item.id)!, '', { item, front: frontOf(p.style, item) }, p.style)} say={s.say} onClose={() => set({ inspect: undefined })} /></Suspense>}
       {dialog === 'yeni' ? <StartDialog key="yeni" fill={false} /> : dialog === 'doldur' ? <StartDialog key="doldur" fill /> : dialog === 'projeler' ? <ProjectsDialog /> : dialog === 'yardim' ? <HelpDialog /> : null}
       <div className="bildirim" role="status">{s.toast && <p>{s.toast}</p>}</div>
     </div>

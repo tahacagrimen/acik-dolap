@@ -2,10 +2,12 @@
 export interface SheetSize { w: number; h: number; /** kenardan pay */ trim: number; /** parçalar arası */ gap: number }
 export interface NestItem { id: string; w: number; h: number; /** 'free': iki yönde konabilir; true/false: 90° dönük konmak zorunda / dönmeden konmalı */ rotate: 'free' | boolean }
 export interface Placement { id: string; x: number; y: number; w: number; h: number; rot: boolean }
-export interface NestResult { sheets: Placement[][]; unplaced: string[]; /** parça alanı / kullanılan levha alanı */ yield: number }
+/** Levhanın ölçüsü. own: elde kalan parça listesindeki sırası; yoksa yeni levha */
+export interface UsedSheet { w: number; h: number; own?: number }
+export interface NestResult { sheets: Placement[][]; /** her levhanın ölçüsü, sheets ile aynı sırada */ sizes: UsedSheet[]; /** her levhadan artan, yeniden kullanılabilecek dikdörtgenler */ left: Rect[][]; unplaced: string[]; /** parça alanı / kullanılan levha alanı */ yield: number }
 export const DEFAULT_SHEET: SheetSize = { w: 2800, h: 2100, trim: 12, gap: 15 };
 
-interface Rect { x: number; y: number; w: number; h: number }
+export interface Rect { x: number; y: number; w: number; h: number }
 const E = 1e-6;
 type Score = (f: Rect, w: number, h: number) => [number, number];
 const SCORES: Score[] = [
@@ -37,33 +39,44 @@ class Bin {
     this.placed.push({ id, ...u, rot });
   }
 }
+/** Kesimden sonra işe yarayacak en küçük artan parça */
+const KEEP = { side: 150, area: 100_000 };
+function leftovers(b: Bin, s: SheetSize): Rect[] {
+  const o: Rect[] = [], area = (r: Rect) => Math.max(0, r.w - s.gap) * Math.max(0, r.h - s.gap);
+  for (let k = 0; k < 6; k++) { const r = [...b.free].sort((p, q) => area(q) - area(p)).find((q) => Math.min(q.w, q.h) - s.gap >= KEEP.side && area(q) >= KEEP.area); if (!r) break; o.push({ x: r.x + s.trim, y: r.y + s.trim, w: r.w - s.gap, h: r.h - s.gap }); b.put('', r, false); }
+  return o;
+}
 type Sized = NestItem;
 const ORDERS: ((a: Sized, b: Sized) => number)[] = [(a, b) => b.w * b.h - a.w * a.h, (a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h), (a, b) => Math.min(b.w, b.h) - Math.min(a.w, a.h), (a, b) => b.h - a.h, (a, b) => b.w - a.w];
 
-/** Aynı girdi her zaman aynı yerleşimi verir (sabit tohum). `tries`: karıştırılmış sıralarla ek deneme sayısı. */
-export function nest(items: NestItem[], s: SheetSize = DEFAULT_SHEET, tries = 60): NestResult {
+/** Aynı girdi her zaman aynı yerleşimi verir (sabit tohum). `tries`: karıştırılmış sıralarla ek deneme sayısı. `own`: yeni levhadan önce doldurulacak, elde kalan parçalar. */
+export function nest(items: NestItem[], s: SheetSize = DEFAULT_SHEET, tries = 60, own: { w: number; h: number }[] = []): NestResult {
   // boşluk her parçaya sağdan ve üstten eklenir, levha da bir boşluk kadar büyütülür
-  const W = s.w - 2 * s.trim + s.gap, H = s.h - 2 * s.trim + s.gap, grown = items.map((i) => ({ ...i, w: i.w + s.gap, h: i.h + s.gap }));
-  const fits = (i: Sized) => (i.rotate !== true && i.w <= W + E && i.h <= H + E) || (i.rotate !== false && i.h <= W + E && i.w <= H + E);
-  const ok = grown.filter(fits), unplaced = grown.filter((i) => !fits(i)).map((i) => i.id);
-  let best: { bins: Bin[]; cost: number } | undefined, seed = 7;
+  const inner = (q: { w: number; h: number }) => ({ W: q.w - 2 * s.trim + s.gap, H: q.h - 2 * s.trim + s.gap }), { W, H } = inner(s), grown = items.map((i) => ({ ...i, w: i.w + s.gap, h: i.h + s.gap }));
+  const into = (i: Sized, q: { W: number; H: number }) => (i.rotate !== true && i.w <= q.W + E && i.h <= q.H + E) || (i.rotate !== false && i.h <= q.W + E && i.w <= q.H + E);
+  // küçük parçadan başla: büyükler sonraki işlere kalsın
+  const mine = own.map((q, k) => ({ ...inner(q), k })).filter((q) => q.W > s.gap && q.H > s.gap).sort((a, b) => a.W * a.H - b.W * b.H);
+  const ok = grown.filter((i) => into(i, { W, H }) || mine.some((q) => into(i, q))), never = grown.filter((i) => !ok.includes(i)).map((i) => i.id);
+  type Open = { b: Bin; own?: number };
+  let best: { bins: Open[]; lost: string[]; cost: number } | undefined, seed = 7;
   const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
   const run = (order: Sized[], sc: Score) => {
-    const bins: Bin[] = [];
+    const bins: Open[] = mine.map((q) => ({ b: new Bin(q.W, q.H), own: q.k })), lost: string[] = [];
     for (const it of order) {
       let t: { b: Bin; r: Rect; rot: boolean } | undefined;
-      for (const b of bins) { const q = b.best(it, sc); if (q) { t = { b, r: q.r, rot: q.rot }; break; } }
-      if (!t) { const b = new Bin(W, H), q = b.best(it, sc)!; bins.push(b); t = { b, r: q.r, rot: q.rot }; }
+      for (const { b } of bins) { const q = b.best(it, sc); if (q) { t = { b, r: q.r, rot: q.rot }; break; } }
+      if (!t) { const b = new Bin(W, H), q = b.best(it, sc); if (!q) { lost.push(it.id); continue; } bins.push({ b }); t = { b, r: q.r, rot: q.rot }; }
       t.b.put(it.id, t.r, t.rot);
     }
-    // önce levha sayısı, sonra son levhada en az yer: artan parça tek ve büyük kalsın
-    const last = bins.at(-1), ext = last ? Math.min(Math.max(...last.placed.map((p) => p.x + p.w)) / W, Math.max(...last.placed.map((p) => p.y + p.h)) / H) : 0, cost = bins.length + ext * 0.99;
-    if (!best || cost < best.cost - 1e-9) best = { bins, cost };
+    // önce yeni levha sayısı, sonra son levhada en az yer: artan parça tek ve büyük kalsın
+    const used = bins.filter((q) => q.b.placed.length), fresh = used.filter((q) => q.own === undefined), last = fresh.at(-1)?.b, ext = last ? Math.min(Math.max(...last.placed.map((p) => p.x + p.w)) / W, Math.max(...last.placed.map((p) => p.y + p.h)) / H) : 0, cost = lost.length * 1000 + fresh.length + ext * 0.99;
+    if (!best || cost < best.cost - 1e-9) best = { bins: used, lost, cost };
   };
   for (const o of ORDERS) for (const sc of SCORES) run([...ok].sort(o), sc);
   for (let i = 0; i < tries && ok.length > 2; i++) { const base = [...ok].sort(ORDERS[i % 3]!), key = new Map(base.map((x, j) => [x, j + (rnd() - 0.5) * base.length * 0.35])); run(base.sort((a, b) => key.get(a)! - key.get(b)!), SCORES[i % SCORES.length]!); }
-  const sheets = (best?.bins ?? []).map((b) => b.placed.map((p) => ({ id: p.id, x: p.x + s.trim, y: p.y + s.trim, w: p.w - s.gap, h: p.h - s.gap, rot: p.rot }))), area = ok.reduce((a, i) => a + (i.w - s.gap) * (i.h - s.gap), 0);
-  return { sheets, unplaced, yield: sheets.length ? area / (sheets.length * s.w * s.h) : 0 };
+  const bins = best?.bins ?? [], lost = best?.lost ?? [], sheets = bins.map(({ b }) => b.placed.map((p) => ({ id: p.id, x: p.x + s.trim, y: p.y + s.trim, w: p.w - s.gap, h: p.h - s.gap, rot: p.rot }))), sizes = bins.map((q): UsedSheet => (q.own === undefined ? { w: s.w, h: s.h } : { w: own[q.own]!.w, h: own[q.own]!.h, own: q.own }));
+  const area = ok.reduce((a, i) => a + (lost.includes(i.id) ? 0 : (i.w - s.gap) * (i.h - s.gap)), 0), left = bins.map(({ b }) => leftovers(b, s));
+  return { sheets, sizes, left, unplaced: [...never, ...lost], yield: sheets.length ? area / sizes.reduce((a, q) => a + q.w * q.h, 0) : 0 };
 }
 /** Parça yerelindeki noktayı levhaya taşır. rot: saat yönünün tersine 90° */
 export const toSheet = (p: Placement, [x, y]: readonly [number, number]): [number, number] => (p.rot ? [p.x + p.w - y, p.y + x] : [p.x + x, p.y + y]);

@@ -42,7 +42,7 @@ export function drawPart(d: Dxf, c: CutPart, f: (p: Vec2) => Vec2 = (p) => p) {
 }
 export function partDxf(c: CutPart, title: string): string { const d = new Dxf(); drawPart(d, c); d.text('YAZI', [0, -30], 14, title); return d.toString(); }
 export function sheetDxf(r: Production, s: StockPlan, i: number): string {
-  const d = new Dxf(), { w, h } = s.sheet; d.poly('LEVHA', [[0, 0], [w, 0], [w, h], [0, h]]);
+  const d = new Dxf(), { w, h } = s.result.sizes[i]!; d.poly('LEVHA', [[0, 0], [w, 0], [w, h], [0, h]]);
   for (const p of s.result.sheets[i]!) { const sh = shapeOf(r, p.id); drawPart(d, sh.cut, (q) => toSheet(p, q)); d.text('YAZI', textAt(p), 16, `${r.pieces.get(p.id)!.label} ${sh.code}`); }
   return d.toString();
 }

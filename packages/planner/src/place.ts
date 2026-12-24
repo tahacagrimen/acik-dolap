@@ -216,7 +216,7 @@ export function gaps(p: Project): Gap[] {
   }
   return o;
 }
-export function fillerFor(g: Gap, id = uid('f')): Item { const s = moduleDef('filler').create(Math.round((g.x1 - g.x0) * 10) / 10), k = g.next; return { id, wall: g.wall, x: g.x0, z: k.z, spec: { ...s, mount: k.spec.mount, D: k.spec.D, H: k.spec.H } }; }
+export function fillerFor(g: Gap, id = uid('f')): Item { const s = moduleDef('filler').create(Math.round((g.x1 - g.x0) * 10) / 10), k = g.next; return { id, wall: g.wall, x: g.x0, z: k.z, ...(k.front ? { front: k.front } : {}), spec: { ...s, mount: k.spec.mount, D: k.spec.D, H: k.spec.H } }; }
 export type Side = 'left' | 'right';
 /** Odadan görünen, komşusu ya da duvarı olmayan yanlar */
 export function exposed(p: Project, i: Item): Side[] {

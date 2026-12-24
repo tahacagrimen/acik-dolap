@@ -1,6 +1,6 @@
 import { CUP_SCREWS, DEFAULT_FITTINGS, LEG, LIGHT, moduleDef, type HingeCup } from '@acik-dolap/engine';
 import { DEFAULT_AUTO, autoLayout } from './auto.ts';
-import { finish, floorOf, paintOf } from './palette.ts';
+import { PANELS, finish, floorOf, paintOf } from './palette.ts';
 import { FREE, WORKTOP, freeWall, rectangle, toWall, validShape, type Item, type Project, type Room, type Style, type Vec2 } from './room.ts';
 
 export const DEFAULT_STYLE: Style = { carcass: 'beyaz', front: 'adacayi', worktop: 'masif', handle: 'bar', t: 18, tFront: 18, grain: false, leg: LEG, top: WORKTOP, fit: DEFAULT_FITTINGS, light: 50, floor: 'mese', paint: 'kirik-beyaz' };
@@ -37,6 +37,7 @@ export function parseProject(x: unknown): Project {
     for (const z of s.zones) if (!(z.h === 'auto' || num(z.h, 20, 3000)) || !num(z.shelves ?? 0, 0, 12) || !num(z.drawers ?? 1, 1, 10)) bad('dolap bölmesi geçersiz');
   }
   const st = { ...structuredClone(DEFAULT_STYLE), ...p.style }, fit = { ...DEFAULT_FITTINGS, ...st.fit }; for (const k of ['carcass', 'front', 'worktop'] as const) st[k] = finish(st[k]).id;
+  const panel = (v: unknown) => PANELS.some((f) => f.id === v); if (!panel(st.frontUp) || st.frontUp === st.front) delete st.frontUp;
   if (!num(st.t, 10, 30) || !num(st.tFront, 10, 30)) bad('levha kalınlığı geçersiz');
   if (!num(st.light, LIGHT.min, LIGHT.max)) st.light = DEFAULT_STYLE.light;
   st.floor = floorOf(st.floor).id; st.paint = paintOf(st.paint).id;
@@ -45,5 +46,5 @@ export function parseProject(x: unknown): Project {
   if (!(fit.hingeCup in CUP_SCREWS)) fit.hingeCup = DEFAULT_FITTINGS.hingeCup satisfies HingeCup;
   if (!['bar', 'knob', 'push'].includes(st.handle)) st.handle = 'bar';
   const prices = Object.fromEntries(Object.entries(p.prices && typeof p.prices === 'object' ? p.prices : {}).filter(([k, v]) => k.length < 60 && num(v, 0, 1e7)).slice(0, 100));
-  return { v: 2, name: String(p.name ?? 'Mutfağım').slice(0, 80), room: r, items: p.items.map((i) => ({ ...i, id: String(i.id) })), style: { ...st, fit, grain: !!st.grain }, ...(Object.keys(prices).length ? { prices } : {}) };
+  return { v: 2, name: String(p.name ?? 'Mutfağım').slice(0, 80), room: r, items: p.items.map(({ front, ...i }) => ({ ...i, id: String(i.id), ...(panel(front) ? { front: front! } : {}) })), style: { ...st, fit, grain: !!st.grain }, ...(Object.keys(prices).length ? { prices } : {}) };
 }

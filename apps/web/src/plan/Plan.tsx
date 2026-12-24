@@ -1,4 +1,4 @@
-import { FRONT_DEPTH, at, block, bounds, columnBlock, drawTo, find, finish, floorOf, itemBlock, itemProblems, labels, leaves, lights, line, next, outline, redraw, tidyShape, vertical, wallLetter, walls, worktops, type Item, type Project, type Vec2 } from '@acik-dolap/planner';
+import { FRONT_DEPTH, at, block, bounds, columnBlock, drawTo, find, finish, frontOf, floorOf, itemBlock, itemProblems, labels, leaves, lights, line, next, outline, redraw, tidyShape, vertical, wallLetter, walls, worktops, type Item, type Project, type Vec2 } from '@acik-dolap/planner';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { grab, justDragged } from '../drag.ts';
 import { measures } from '../measure.ts';
@@ -24,7 +24,7 @@ const Unit = memo(function Unit({ p, i, s, k, on, bad, name }: { p: Project; i: 
   return (
     <g className={`birim ${up ? 'asili' : ''} ${sp.space ? 'cihaz' : ''} ${sp.mount === 'tall' ? 'boy' : ''} ${on ? 'secili' : ''} ${bad ? 'hatali' : ''}`} data-id={i.id} onPointerDown={(e) => { e.stopPropagation(); if (e.nativeEvent.button === 0) { grab(e.nativeEvent, { key: i.id }); if (e.nativeEvent.pointerType !== 'touch') useStore.getState().set({ sel: i.id }); } }} onClick={() => { if (!justDragged()) useStore.getState().set({ sel: i.id }); }} onDoubleClick={() => useStore.getState().set({ panel: true })}>
       <title>{name}</title><path className="govde" d={box(0, W, 0, D)} />
-      {!flat && <path className="on" style={{ fill: finish(p.style.front).color }} d={path(s, block(r, i.wall, i.x + 2, i.x + W - 2, y1, y1 + FRONT_DEPTH, 0, 1).p)} />}
+      {!flat && <path className="on" style={{ fill: finish(frontOf(p.style, i)).color }} d={path(s, block(r, i.wall, i.x + 2, i.x + W - 2, y1, y1 + FRONT_DEPTH, 0, 1).p)} />}
       {sp.mount === 'tall' && <path className="cizgi" d={`M${pt(0, 0).join(' ')}L${pt(W, D).join(' ')}M${pt(W, 0).join(' ')}L${pt(0, D).join(' ')}`} />}
       {sp.type === 'sink' && <><path className="cizgi" d={box(c - Math.min(260, c - 50), c + Math.min(260, c - 50), D - 470, D - 70)} />{ring(c, D - 270, 25)}{ring(c, D - 520, 18)}</>}
       {(sp.hob || sp.space === 'range') && ([[-130, -170, 85], [130, -170, 65], [-130, -400, 65], [130, -400, 85]] as const).map(([x, y, q], n) => ring(c + x, D + y, q, n))}

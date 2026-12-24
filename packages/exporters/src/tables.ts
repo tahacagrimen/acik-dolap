@@ -12,13 +12,15 @@ export function cutList(r: Production): Table {
   return { name: 'Kesim listesi', rows: [['Kod', 'Parça', 'Adet', 'Kesim boyu X (mm)', 'Kesim boyu Y (mm)', 'Kalınlık (mm)', 'Bitmiş X', 'Bitmiş Y', 'Malzeme', 'Damar', 'Bant', 'Kullanıldığı yer'], ...r.shapes.map((s): Cell[] => [s.code, s.part.name, s.pieces.length, r1(s.cut.w), r1(s.cut.h), s.cut.t, r1(s.part.size[0]), r1(s.part.size[1]), r.stocks.find((q) => q.key === s.stock)!.name, s.part.grain.toUpperCase(), edges(s.part.banding), s.pieces.map((p) => p.label).join(' ')])] };
 }
 export const bandList = (r: Production): Table => ({ name: 'Kenar bandı', rows: [['Kod', 'Parça', 'Adet', 'Bant kalınlığı (mm)', 'Bantlanan kenar', 'Parça başına (mm)', 'Toplam (m)'], ...r.shapes.filter((s) => bandLength(s.part)).map((s): Cell[] => [s.code, s.part.name, s.pieces.length, s.cut.band, edges(s.part.banding), Math.round(bandLength(s.part)), Math.round((bandLength(s.part) * s.pieces.length) / 10) / 100])] });
+/** Kesimden sonra elde kalacak, yeniden kullanılabilecek parçalar */
+export const leftList = (r: Production): Table => ({ name: 'Artan parçalar', rows: [['Levha', 'Sıra', 'Boy (mm)', 'En (mm)', 'Kalınlık (mm)'], ...r.stocks.flatMap((s) => s.result.left.flatMap((v, i) => v.map((q): Cell[] => [s.name, i + 1, Math.floor(q.w), Math.floor(q.h), s.t])))] });
 /** Aynı vida ve köşebent farklı işlerde kullanılır; mağazada tek kalemdir */
 const MERGE: { is: RegExp; key: string; name: string }[] = [{ is: /^vida/, key: 'vida', name: 'Sunta vidası 4×30, havşa baş' }, { is: /^kosebent(-tezgah|-cita)?$/, key: 'kosebent', name: 'Köşebent 30×30, vidasıyla' }];
 const USE: Record<string, string> = { vida: 'birleşim', 'vida-on': 'çekmece önü', 'vida-tezgah': 'tezgâh', 'vida-kapama': 'görünen panel', 'vida-komsu': 'dolapları bağlama', kosebent: 'sabit ön ve dolgu', 'kosebent-tezgah': 'tezgâh', 'kosebent-cita': 'LED çıtası' };
 export function shopRows(r: Production): ShopRow[] {
   const o: ShopRow[] = [], put = (key: string, name: string, qty: number, unit: string, note = '') => o.push({ key, name, qty, unit, note });
-  for (const s of r.stocks) put(s.key, `${s.name}, ${s.t} mm, ${s.sheet.w}×${s.sheet.h}`, s.result.sheets.length, 'levha', `Kullanım %${Math.round(s.result.yield * 100)}`);
-  r.bands.forEach((b) => put(b.name.startsWith('Kapak') ? 'bant-kapak' : 'bant-govde', `${b.name}, ${b.t} mm`, b.m, 'm', '%10 pay eklendi'));
+  for (const s of r.stocks) { const all = s.result.sizes.length, fresh = s.result.sizes.filter((q) => q.own === undefined).length; if (fresh || !all) put(s.key, `${s.name}, ${s.t} mm, ${s.sheet.w}×${s.sheet.h}`, fresh, 'levha', `Kullanım %${Math.round(s.result.yield * 100)}${all > fresh ? `. Elindeki ${all - fresh} parça da kullanılıyor` : ''}`); }
+  r.bands.forEach((b) => put(b.key, `${b.name}, ${b.t} mm`, b.m, 'm', '%10 pay eklendi'));
   const tops = new Map<string, number>(); for (const w of r.worktop) { const k = `${Math.round(w.y1 - w.y0)}×${w.t}`; tops.set(k, (tops.get(k) ?? 0) + (w.x1 - w.x0) / 1000); }
   for (const [k, m] of tops) put(`tezgah-${k}`, `Tezgâh, ${k.replace('×', ' mm derin, ')} mm kalın`, Math.ceil(m * 100) / 100, 'm', 'Ölçüsü yerleşim planında. Kesim payı dahil değil');
   for (const h of r.hardware) {

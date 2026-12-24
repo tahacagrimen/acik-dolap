@@ -9,3 +9,4 @@ export * from './iso.ts';
 export * from './pdf.ts';
 export * from './bundle.ts';
 export * from './ayar.ts';
+export * from './kurulum.ts';

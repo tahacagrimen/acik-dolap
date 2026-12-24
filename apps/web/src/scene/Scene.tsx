@@ -1,8 +1,8 @@
 import { CameraControls, Environment, Lightformer, Line } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { PLINTH_BACK, at, block, bounds, cabinetOf, columnBlock, finish, floorOf, itemFrame, itemProblems, lights, line, outline, next, paintOf, plinthRuns, wallLength, walls, worktops, type Block, type Item, type Opening, type Project, type Room, type Vec2, type Vec3, type Wall } from '@acik-dolap/planner';
+import { PLINTH_BACK, at, block, bounds, cabinetOf, columnBlock, finish, floorOf, frontOf, itemFrame, itemProblems, lights, line, outline, next, paintOf, plinthRuns, wallLength, walls, worktops, type Block, type Item, type Opening, type Project, type Room, type Vec2, type Vec3, type Wall } from '@acik-dolap/planner';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { DoubleSide, Matrix4, NeutralToneMapping, Raycaster, Shape, Vector2, Vector3, type BufferGeometry, type Camera, type ColorRepresentation, type Group } from 'three';
+import { DoubleSide, Matrix4, Mesh, NeutralToneMapping, Raycaster, Shape, Vector2, Vector3, type BufferGeometry, type Camera, type ColorRepresentation, type Group, type Intersection, type Object3D } from 'three';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { grab, justDragged } from '../drag.ts';
 import { measures } from '../measure.ts';
@@ -11,6 +11,8 @@ import { follow, insets, view } from '../view.ts';
 import { Boxes, cabinetGeo, floorTexture, woodTexture } from './geometry.ts';
 
 RectAreaLightUniformsLib.init();
+/** Kamera arkasında kaldığı için gizlenen duvardaki kapı, arkasındaki dolabın tıklamasını kapmasın */
+function seenRay(this: Mesh, ray: Raycaster, out: Intersection[]) { for (let o: Object3D | null = this; o; o = o.parent) if (!o.visible) return; Mesh.prototype.raycast.call(this, ray, out); }
 const noRay = () => null, UTIL = { water: '#2b7de0', drain: '#5d6470', power: '#c98a00', gas: '#c4281c' } as const, THICK = 100;
 /** Odadaki nokta (mm) ile sahnedeki nokta (m) arasında geçiş. Başlangıç, proje açılınca belirlenir; duvar çekilirken sahne kaymaz. */
 interface Origin { x: number; y: number }
@@ -23,12 +25,12 @@ const tap = (key: string) => (e: { stopPropagation: () => void; delta: number })
 const over = { onPointerOver: (e: { stopPropagation: () => void }) => { e.stopPropagation(); document.body.style.cursor = 'grab'; }, onPointerOut: () => { document.body.style.cursor = ''; } };
 
 const Cabinet = memo(function Cabinet({ item, style, pts, bad, selected, open, origin }: { item: Item; style: Project['style']; pts: Vec2[]; bad: boolean; selected: boolean; open: boolean; origin: Origin }) {
-  const c = cabinetOf({ style }, item.spec), g = cabinetGeo(c), m = useMemo(() => new Matrix4().set(...itemFrame({ pts }, item), 0, 0, 0, 1), [pts, item]), line = bad ? '#c4281c' : selected ? '#1f3fd8' : '#20252d', o = selected || bad ? 1 : 0.22;
+  const front = frontOf(style, item), c = cabinetOf({ style }, item.spec), g = cabinetGeo(c), m = useMemo(() => new Matrix4().set(...itemFrame({ pts }, item), 0, 0, 0, 1), [pts, item]), line = bad ? '#c4281c' : selected ? '#1f3fd8' : '#20252d', o = selected || bad ? 1 : 0.22;
   return (
     <group matrixAutoUpdate={false} matrix={m} onPointerDown={press(item.id, origin)} onClick={tap(item.id)} onDoubleClick={(e) => { e.stopPropagation(); useStore.getState().set({ panel: true }); }} {...over}>
       <mesh geometry={g.body} castShadow receiveShadow><Mat id={style.carcass} /></mesh><Lines g={g.bodyLines} c={line} o={o} />
-      <mesh geometry={g.front} castShadow={!open} receiveShadow><Mat id={style.front} ghost={open} /></mesh><Lines g={g.frontLines} c={line} o={open ? 0.35 : o} />
-      <mesh geometry={g.cover} castShadow receiveShadow><Mat id={style.front} /></mesh><Lines g={g.coverLines} c={line} o={o} />
+      <mesh geometry={g.front} castShadow={!open} receiveShadow><Mat id={front} ghost={open} /></mesh><Lines g={g.frontLines} c={line} o={open ? 0.35 : o} />
+      <mesh geometry={g.cover} castShadow receiveShadow><Mat id={front} /></mesh><Lines g={g.coverLines} c={line} o={o} />
       <mesh geometry={g.light} castShadow receiveShadow><meshStandardMaterial color="#dfe2e5" roughness={0.35} metalness={0.25} /></mesh><Lines g={g.lightLines} c={line} o={o} />
       {!open && <mesh geometry={g.metal} castShadow><meshStandardMaterial color="#b4bac0" roughness={0.28} metalness={0.7} /></mesh>}
       <mesh geometry={g.dark} castShadow><meshStandardMaterial color="#1c1f24" roughness={0.3} /></mesh>
@@ -46,7 +48,7 @@ function Hole({ r, o, origin, on }: { r: Room; o: Opening; origin: Origin; on: b
   const pane = b(f, w - f, -52, -46, o.kind === 'window' ? f : 0, h - f), half = w / 2, leaf = o.kind === 'window' || o.leaf === 'none' ? [] : o.leaf === 'slide' ? [b(f, half + 30, -44, -8, 4, h - f), b(half - 30, w - f, -88, -52, 4, h - f)] : o.leaf === 'double' ? [b(f, half - 2, -44, -4, 4, h - f), b(half + 2, w - f, -44, -4, 4, h - f)] : [b(f, w - f, -44, -4, 4, h - f)];
   const right = o.hinge === 'right', knob = !leaf.length || o.leaf === 'slide' ? [] : o.leaf === 'double' ? [b(half - 160, half - 40, -4, 44, 1010, 1030), b(half + 40, half + 160, -4, 44, 1010, 1030)] : [right ? b(f + 40, f + 170, -4, 44, 1010, 1030) : b(w - f - 170, w - f - 40, -4, 44, 1010, 1030)], area = useMemo(() => new Boxes().prism(block(r, o.wall, o.x, o.x + w, -T, 20, 0, 1).p, o.sill, o.sill + h), [r.pts, o]), hit = useMemo(() => ({ m: area.build(), l: area.lines() }), [area]);
   return (
-    <group onPointerDown={press(o.id, origin)} onClick={tap(o.id)} {...over}><mesh geometry={hit.m}><meshBasicMaterial transparent opacity={on ? 0.1 : 0} color="#1f3fd8" depthWrite={false} /></mesh>{on && <Lines g={hit.l} c="#1f3fd8" />}
+    <group onPointerDown={press(o.id, origin)} onClick={tap(o.id)} {...over}><mesh geometry={hit.m} raycast={seenRay}><meshBasicMaterial transparent opacity={on ? 0.1 : 0} color="#1f3fd8" depthWrite={false} /></mesh>{on && <Lines g={hit.l} c="#1f3fd8" />}
       <Solids list={frame} lines><meshStandardMaterial color="#fbfaf7" roughness={0.55} /></Solids>{o.kind === 'window' && <Solids list={[pane]} shadow={false}><meshStandardMaterial color="#bfdcf0" roughness={0.05} transparent opacity={0.35} side={DoubleSide} /></Solids>}
       <Solids list={leaf} lines><meshStandardMaterial color="#f0ece2" roughness={0.6} /></Solids><Solids list={knob}><meshStandardMaterial color="#9ea5ac" metalness={0.7} roughness={0.3} /></Solids></group>
   );
@@ -67,7 +69,7 @@ function Walls({ r, paint, origin, sel }: { r: Room; paint: string; origin: Orig
   return <>{geo.map((g, w) => <group key={w}>{/* iz, duvar yüzüyle aynı düzlemde: titreşmesin diye bir adım geride çizilir */}<mesh geometry={g.curb} raycast={noRay}><meshStandardMaterial color="#454c57" roughness={1} side={DoubleSide} polygonOffset polygonOffsetFactor={2} polygonOffsetUnits={4} /></mesh><group ref={(e) => { groups.current[w] = e; }}><mesh geometry={g.face} receiveShadow raycast={noRay}><meshStandardMaterial color={paint} roughness={0.95} side={DoubleSide} /></mesh><mesh geometry={g.cap} raycast={noRay}><meshStandardMaterial color="#454c57" roughness={1} side={DoubleSide} /></mesh>
     {r.openings.filter((o) => o.wall === w).map((o) => <Hole key={o.id} r={r} o={o} origin={origin} on={sel === o.id} />)}{r.utilities.filter((q) => q.wall === w).map((q) => <group key={q.id} onPointerDown={press(q.id, origin)} onClick={tap(q.id)} {...over}><Knob r={r} w={w} x={q.x} z={q.z} c={UTIL[q.kind]} on={sel === q.id} /></group>)}</group></group>)}</>;
 }
-function Knob({ r, w, x, z, c, on }: { r: Room; w: Wall; x: number; z: number; c: string; on: boolean }) { const [X, Y] = at(r, w, x, 0), l = line(r, w), a = Math.atan2(l.n[1], l.n[0]) - Math.PI / 2; return <mesh position={[X + l.n[0] * 9, Y + l.n[1] * 9, z]} rotation={[0, 0, a]}><cylinderGeometry args={[on ? 52 : 42, on ? 52 : 42, 18, 28]} /><meshStandardMaterial color={c} roughness={0.45} {...(on ? { emissive: c, emissiveIntensity: 0.5 } : {})} /></mesh>; }
+function Knob({ r, w, x, z, c, on }: { r: Room; w: Wall; x: number; z: number; c: string; on: boolean }) { const [X, Y] = at(r, w, x, 0), l = line(r, w), a = Math.atan2(l.n[1], l.n[0]) - Math.PI / 2; return <mesh raycast={seenRay} position={[X + l.n[0] * 9, Y + l.n[1] * 9, z]} rotation={[0, 0, a]}><cylinderGeometry args={[on ? 52 : 42, on ? 52 : 42, 18, 28]} /><meshStandardMaterial color={c} roughness={0.45} {...(on ? { emissive: c, emissiveIntensity: 0.5 } : {})} /></mesh>; }
 function Floor({ r, id }: { r: Room; id: string }) { const f = floorOf(id), shape = useMemo(() => new Shape(r.pts.map(([x, y]) => new Vector2(x, y))), [r.pts]); return <mesh receiveShadow raycast={noRay}><shapeGeometry args={[shape]} /><meshStandardMaterial key={id} map={floorTexture(f.id, f.kind, f.color, f.joint)} roughness={f.kind === 'karo' ? 0.45 : 0.75} /></mesh>; }
 function Extras({ p, evening, origin }: { p: Project; evening: boolean; origin: Origin }) {
   const r = p.room, { leg, t } = p.style, tops = worktops(p), box = (w: Wall, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => block(r, w, x0, x1, y0, y1, z0, z1), led = lights(p);
@@ -76,7 +78,7 @@ function Extras({ p, evening, origin }: { p: Project; evening: boolean; origin: 
   const bowls = sinks.map((c) => { const w = Math.min(520, c.W - 100) / 2; return box(c.wall, c.cx - w, c.cx + w, c.y + 130, c.y + 530, c.z, c.z + 3); }), taps = sinks.flatMap((c) => [box(c.wall, c.cx - 14, c.cx + 14, c.y + 70, c.y + 98, c.z, c.z + 260), box(c.wall, c.cx - 11, c.cx + 11, c.y + 80, c.y + 260, c.z + 238, c.z + 260), box(c.wall, c.cx - 11, c.cx + 11, c.y + 238, c.y + 260, c.z + 200, c.z + 240)]);
   const glass = hobs.map((c) => box(c.wall, c.cx - Math.min(290, c.W / 2 - 20), c.cx + Math.min(290, c.W / 2 - 20), c.y + 60, c.y + 550, c.z, c.z + 6)), zones = hobs.flatMap((c) => [[-140, 170, 95], [140, 170, 75], [-140, 420, 75], [140, 420, 95]].map(([x, y, q]) => box(c.wall, c.cx + x! - q!, c.cx + x! + q!, c.y + y! - q!, c.y + y! + q!, c.z + 6, c.z + 7)));
   return <><Solids list={slabs} u={tops.map((q) => line(r, q.wall).u)} lines><Mat id={p.style.worktop} /></Solids><Solids list={base}><Mat id={p.style.front} /></Solids><Solids list={bowls} lines><meshStandardMaterial color="#8b9198" metalness={0.6} roughness={0.3} /></Solids><Solids list={taps}><meshStandardMaterial color="#c3c8cd" metalness={0.8} roughness={0.22} /></Solids><Solids list={glass}><meshStandardMaterial color="#15181c" roughness={0.12} /></Solids><Solids list={zones}><meshStandardMaterial color="#3a3f47" roughness={0.4} /></Solids>
-    <Solids list={led.map((q) => box(q.wall, q.x0, q.x1, q.y - p.style.tFront, q.y, q.z - p.style.light, q.z))} lines><Mat id={p.style.front} /></Solids>
+    {[...new Set(led.map((q) => q.front))].map((f) => <Solids key={f} list={led.filter((q) => q.front === f).map((q) => box(q.wall, q.x0, q.x1, q.y - p.style.tFront, q.y, q.z - p.style.light, q.z))} lines><Mat id={f} /></Solids>)}
     <Solids list={led.map((q) => box(q.wall, q.x0 + 20, q.x1 - 20, q.y - 52, q.y - 34, q.z - 8, q.z - 1))} shadow={false}><meshStandardMaterial color="#fff6df" emissive="#ffdf9e" emissiveIntensity={evening ? 3.2 : 0.9} /></Solids>
     {led.slice(0, 8).map((q) => { const [x, y] = at(r, q.wall, (q.x0 + q.x1) / 2, q.y - 60), l = line(r, q.wall); return <rectAreaLight key={q.part.key} color="#ffd9a0" intensity={evening ? 26 : 3} width={(q.x1 - q.x0) / 1000} height={0.05} position={[x, y, q.z - 10]} rotation={[0, 0, Math.atan2(l.u[1], l.u[0])]} />; })}{void origin}</>;
 }

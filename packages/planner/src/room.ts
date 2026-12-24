@@ -27,13 +27,18 @@ export interface Item {
   x: number; z: number; spec: CabinetSpec;
   /** Yalnız serbest duran dolapta: arkasının başlangıç doğrusuna uzaklığı */
   off?: number;
+  /** Yalnız bu dolabın kapak rengi; yoksa genel renk */
+  front?: string;
 }
 export interface Style {
-  carcass: string; front: string; worktop: string; handle: Handle; t: number; tFront: number; grain: boolean;
+  carcass: string; front: string; /** asılı dolapların kapağı; yoksa front */ frontUp?: string; worktop: string; handle: Handle; t: number; tFront: number; grain: boolean;
   /** ayak yüksekliği */ leg: number; /** tezgâh kalınlığı */ top: number; fit: Fittings;
   /** LED çıtasının yüksekliği */ light: number; /** zemin ve duvar görünümü; üretimi etkilemez */ floor: string; paint: string;
 }
 export interface Project { v: 2; name: string; room: Room; items: Item[]; style: Style; /** Kullanıcının girdiği birim fiyatlar (TL), satın alma satırının anahtarıyla */ prices?: Record<string, number> }
+
+/** Dolabın kapak rengi: kendi rengi, sonra asılı dolapların rengi, sonra genel renk */
+export const frontOf = (s: Pick<Style, 'front' | 'frontUp'>, i: Pick<Item, 'front' | 'spec'>) => i.front ?? (i.spec.mount === 'wall' ? s.frontUp : undefined) ?? s.front;
 
 export const WORKTOP = 38, WALL_Z = 1400, FRONT_DEPTH = 20;
 export const rectangle = (w: number, d: number): Vec2[] => [[0, d], [w, d], [w, 0], [0, 0]];

@@ -2,50 +2,55 @@ import { LIGHT, bandLength, buildTrial, canon, lightPart, lightSpots, cutPart, t
 import { DEFAULT_SHEET, nest, type NestItem, type NestResult, type SheetSize } from '@acik-dolap/nesting';
 import { cabinetOf, labels, lightRuns, material, plinthRuns, problems, worktops, type Problem, type Top } from './place.ts';
 import { finish } from './palette.ts';
-import type { Item, Project } from './room.ts';
+import { frontOf, type Item, type Project } from './room.ts';
 
 export interface Piece { /** etikette ve montaj kılavuzunda yazan numara: D3-2 */ id: string; label: string; cabinet: string; part: Part; shape: string }
 /** Birebir aynı kesilen parçalar tek şekildir */
 export interface Shape { code: string; part: Part; cut: CutPart; pieces: Piece[]; stock: string }
-export interface StockPlan { key: string; name: string; t: number; color: string; result: NestResult; sheet: SheetSize }
-export interface CabinetPlan { item: Item; label: string; cabinet: Cabinet }
-export interface Production { project: Project; cabinets: CabinetPlan[]; shapes: Shape[]; pieces: Map<string, Piece>; stocks: StockPlan[]; hardware: HardwareItem[]; bands: { name: string; t: number; m: number }[]; worktop: Top[]; /** yalnız seçilen dolaplar üretiliyor */ partial: boolean; /** dik olmayan köşede buluşan baza ya da çıta var */ angled: boolean; problems: Problem[] }
+export interface StockPlan { key: string; name: string; /** etikette yazan kısa ad */ short: string; t: number; color: string; /** kapak ya da gövde renginin kimliği */ finish: string; result: NestResult; sheet: SheetSize }
+export interface CabinetPlan { item: Item; label: string; cabinet: Cabinet; /** kapak rengi */ front: string }
+export interface Production { project: Project; cabinets: CabinetPlan[]; shapes: Shape[]; pieces: Map<string, Piece>; stocks: StockPlan[]; hardware: HardwareItem[]; bands: { key: string; name: string; t: number; m: number }[]; worktop: Top[]; /** yalnız seçilen dolaplar üretiliyor */ partial: boolean; /** dik olmayan köşede buluşan baza ya da çıta var */ angled: boolean; problems: Problem[] }
 
 export function plinths(p: Project): Part[] {
   const h = p.style.leg - 3, max = 2700;
   return plinthRuns(p).flatMap((r, i) => { const L = r.f1 - r.f0, n = Math.ceil(L / max); return Array.from({ length: n }, (_, k): Part => ({ key: `baza${i}_${k}`, code: `${i + 1}${n > 1 ? String.fromCharCode(97 + k) : ''}`, name: 'Baza', role: 'plinth', size: [L / n, h, p.style.t], ops: [], banding: { x0: false, x1: false, y0: false, y1: true }, grain: 'x', stock: 'front', qty: 1 })); });
 }
 /** Kesilecek LED çıtaları ve odadaki yerleri. Uzun sıra dolap sınırından bölünür, böylece her parçanın kendi köşebentleri olur. */
-export interface LightRail { part: Part; wall: number; x0: number; x1: number; /** ön yüzünün duvardan uzaklığı */ y: number; /** üst kenarı */ z: number }
+export interface LightRail { /** kapak rengi */ front: string; part: Part; wall: number; x0: number; x1: number; /** ön yüzünün duvardan uzaklığı */ y: number; /** üst kenarı */ z: number }
 export function lights(p: Project): LightRail[] {
   const h = p.style.light;
   return lightRuns(p).flatMap((r, i) => {
     const cut: [number, number][] = []; let a = r.f0, b = r.f0; for (const k of r.items) { const e = k === r.items.at(-1) ? r.f1 : Math.min(r.f1, k.x + k.spec.W); if (e - a > LIGHT.maxLength && b > a) { cut.push([a, b]); a = b; } b = e; } cut.push([a, b]);
-    return cut.filter(([s, e]) => e - s > 60).map(([s, e], k): LightRail => { const at = r.items.filter((q) => q.spec.light).flatMap((q) => lightSpots(q.spec, p.style).map((x) => q.x + x - s)).filter((x) => x > 25 && x < e - s - 25); return { wall: r.wall, x0: s, x1: e, y: r.D, z: r.items[0]!.z, part: { ...lightPart(Math.round((e - s) * 10) / 10, h, at, p.style), key: `cita${i}_${k}`, code: `${i + 1}${cut.length > 1 ? String.fromCharCode(97 + k) : ''}`, qty: 1 } }; });
+    // çıta tek parça ve tek renktir: altında en uzun durduğu rengi alır
+    const main = (s: number, e: number) => { const m = new Map<string, number>(); for (const q of r.items) { const f = frontOf(p.style, q), w = Math.min(e, q.x + q.spec.W) - Math.max(s, q.x); if (w > 0) m.set(f, (m.get(f) ?? 0) + w); } return [...m].sort((a, b) => b[1] - a[1])[0]?.[0] ?? p.style.front; };
+    return cut.filter(([s, e]) => e - s > 60).map(([s, e], k): LightRail => { const at = r.items.filter((q) => q.spec.light).flatMap((q) => lightSpots(q.spec, p.style).map((x) => q.x + x - s)).filter((x) => x > 25 && x < e - s - 25); return { front: main(s, e), wall: r.wall, x0: s, x1: e, y: r.D, z: r.items[0]!.z, part: { ...lightPart(Math.round((e - s) * 10) / 10, h, at, p.style), key: `cita${i}_${k}`, code: `${i + 1}${cut.length > 1 ? String.fromCharCode(97 + k) : ''}`, qty: 1 } }; });
   });
 }
+/** Önceki işten elde kalan levha parçası. w: levhanın boyu (ahşap desende damar yönü) */
+export interface Offcut { finish: string; t: number; w: number; h: number; qty: number }
 /** only: yalnız bu dolaplar üretilir (deneme kesimi, sonradan eklenen dolap). Numaralar bütün mutfaktaki gibi kalır. */
-export function produce(p: Project, sheet: SheetSize = DEFAULT_SHEET, only?: string[]): Production {
+export function produce(p: Project, sheet: SheetSize = DEFAULT_SHEET, only?: string[], own: Offcut[] = []): Production {
   const lab = labels(p), order = new Map([...lab.keys()].map((id, i) => [id, i])), pick = only && new Set(only), partial = !!pick && p.items.some((i) => !pick.has(i.id));
   const items = p.items.filter((i) => !partial || pick!.has(i.id)).sort((a, b) => 'DCK'.indexOf(lab.get(a.id)![0]!) - 'DCK'.indexOf(lab.get(b.id)![0]!) || order.get(a.id)! - order.get(b.id)!);
-  return assemble(p, sheet, items.map((item) => ({ item, label: lab.get(item.id)!, cabinet: cabinetOf(p, item.spec) })), partial, problems(p).filter((q) => !partial || (q.item !== undefined && pick!.has(q.item))));
+  return assemble(p, sheet, items.map((item) => ({ item, label: lab.get(item.id)!, cabinet: cabinetOf(p, item.spec), front: frontOf(p.style, item) })), partial, problems(p).filter((q) => !partial || (q.item !== undefined && pick!.has(q.item))), own);
 }
 /** Asıl kesimden önce aynı levhadan kesilecek küçük deneme köşesi */
 export function produceTrial(p: Project, sheet: Pick<SheetSize, 'trim' | 'gap'> = DEFAULT_SHEET): Production {
-  const cabinet = buildTrial(material(p)); return assemble(p, { ...sheet, w: 600, h: 600 }, [{ item: { id: 'deneme', wall: 0, x: 0, z: 0, spec: cabinet.spec }, label: 'DENEME', cabinet }], true, []);
+  const cabinet = buildTrial(material(p)); return assemble(p, { ...sheet, w: 600, h: 600 }, [{ item: { id: 'deneme', wall: 0, x: 0, z: 0, spec: cabinet.spec }, label: 'DENEME', cabinet, front: p.style.front }], true, []);
 }
-function assemble(p: Project, sheet: SheetSize, cabinets: CabinetPlan[], partial: boolean, issues: Problem[]): Production {
+function assemble(p: Project, sheet: SheetSize, cabinets: CabinetPlan[], partial: boolean, issues: Problem[], own: Offcut[] = []): Production {
   const mat = material(p), items = cabinets.map((c) => c.item), shapes = new Map<string, Shape>(), pieces = new Map<string, Piece>(), hw = new Map<string, HardwareItem>();
-  const stockOf = (q: Part) => (q.stock === 'front' ? `on-${mat.tFront}` : `govde-${mat.t}`);
-  const add = (cab: string, part: Part, qty: number) => {
-    const sig = JSON.stringify([part.size, part.ops.map(canon).sort(), part.banding, part.grain, part.stock]); let s = shapes.get(sig);
-    if (!s) shapes.set(sig, (s = { code: '', part, cut: cutPart(part, mat), pieces: [], stock: stockOf(part) }));
+  // genel renk kısa anahtarla durur: önceden yazılmış fiyatlar geçerli kalsın
+  const main = p.style.front, tail = (front: string) => (front === main ? '' : `-${front}`), colors = new Map<string, string>(), stockOf = (q: Part, front: string) => { if (q.stock !== 'front') return `govde-${mat.t}`; const k = `on-${mat.tFront}${tail(front)}`; colors.set(k, front); return k; };
+  const add = (cab: string, part: Part, qty: number, front: string) => {
+    const sig = JSON.stringify([part.size, part.ops.map(canon).sort(), part.banding, part.grain, stockOf(part, front)]); let s = shapes.get(sig);
+    if (!s) shapes.set(sig, (s = { code: '', part, cut: cutPart(part, mat), pieces: [], stock: stockOf(part, front) }));
     for (let k = 0; k < qty; k++) { const label = `${cab}-${part.code}`, q: Piece = { id: `${label}/${s.pieces.length + 1}`, label, cabinet: cab, part, shape: sig }; s.pieces.push(q); pieces.set(q.id, q); }
   };
-  for (const c of cabinets) { for (const q of c.cabinet.parts) add(c.label, q, q.qty); for (const h of c.cabinet.hardware) { const k = h.key + h.name, e = hw.get(k); if (e) e.qty += h.qty; else hw.set(k, { ...h }); } }
-  const led = partial ? [] : lights(p), meter = led.reduce((a, q) => a + q.x1 - q.x0, 0) / 1000; for (const q of led) add('LED', q.part, 1);
+  for (const c of cabinets) { for (const q of c.cabinet.parts) add(c.label, q, q.qty, c.front); for (const h of c.cabinet.hardware) { const k = h.key + h.name, e = hw.get(k); if (e) e.qty += h.qty; else hw.set(k, { ...h }); } }
+  const led = partial ? [] : lights(p), meter = led.reduce((a, q) => a + q.x1 - q.x0, 0) / 1000; for (const q of led) add('LED', q.part, 1, q.front);
   if (led.length) { hw.set('led-serit', { key: 'led-serit', name: 'LED şerit ve alüminyum profili', qty: Math.ceil(meter * 10) / 10, unit: 'm', note: 'Çıtanın arkasına, dolabın altına yapıştırılır' }); hw.set('led-trafo', { key: 'led-trafo', name: 'LED trafosu', qty: 1, unit: 'adet', note: 'Şeridin metre başına gücünü toplam boyla çarp, en az %20 pay bırak' }); }
-  const pl = partial ? [] : plinths(p); for (const q of pl) add('BZ', q, 1);
+  const pl = partial ? [] : plinths(p); for (const q of pl) add('BZ', q, 1, main);
   if (pl.length) hw.set('klips', { key: 'klips', name: 'Baza klipsi (ayağa takılan)', qty: Math.max(2, Math.ceil(pl.reduce((a, q) => a + q.size[0], 0) / 600)), unit: 'adet' });
   if (!partial) {
     const bodies = items.filter((i) => !i.spec.space), pairs = bodies.filter((a) => bodies.some((b) => b.wall === a.wall && Math.abs((b.off ?? 0) - (a.off ?? 0)) < 1 && Math.abs(b.x - a.x - a.spec.W) < 1 && (b.spec.mount === 'wall') === (a.spec.mount === 'wall'))).length, isles = items.filter((i) => i.off !== undefined && !i.spec.space).length;
@@ -53,15 +58,18 @@ function assemble(p: Project, sheet: SheetSize, cabinets: CabinetPlan[], partial
     if (isles) hw.set('kosebent-zemin', { key: 'kosebent-zemin', name: 'Zemin köşebendi, dübel ve vidasıyla', qty: isles * 2, unit: 'adet', note: 'Adayı zemine sabitler' });
   }
   const list = [...shapes.values()].sort((a, b) => a.stock.localeCompare(b.stock) || b.cut.w * b.cut.h - a.cut.w * a.cut.h); list.forEach((s, i) => { s.code = `P${i + 1}`; for (const q of s.pieces) q.shape = s.code; });
+  let pool = own.flatMap((q) => Array.from({ length: q.qty }, () => q));
   const stocks = [...new Set(list.map((s) => s.stock))].map((key): StockPlan => {
-    const front = key.startsWith('on'), f = finish(front ? p.style.front : p.style.carcass), locked = !!f.wood || p.style.grain;
+    const front = colors.get(key), f = finish(front ?? p.style.carcass), locked = !!f.wood || p.style.grain;
     const its: NestItem[] = list.filter((s) => s.stock === key).flatMap((s) => s.pieces.map((q) => ({ id: q.id, w: s.cut.w, h: s.cut.h, rotate: locked ? s.part.grain === 'y' : ('free' as const) })));
-    return { key, name: `${front ? 'Kapak levhası' : 'Gövde levhası'}, ${f.name}`, t: front ? mat.tFront : mat.t, color: f.color, sheet, result: nest(its, sheet, its.length > 120 ? 20 : 60) };
+    // gövdeyle kapak aynı levhadansa bir parça iki kez sayılmaz
+    const t = front ? mat.tFront : mat.t, mine = pool.filter((q) => q.finish === f.id && Math.abs(q.t - t) < 0.05), result = nest(its, sheet, its.length > 120 ? 20 : 60, mine), gone = new Set(result.sizes.flatMap((q) => (q.own === undefined ? [] : [q.own]))); pool = [...pool.filter((q) => !mine.includes(q)), ...mine.filter((_, i) => !gone.has(i))];
+    return { key, name: `${front ? 'Kapak levhası' : 'Gövde levhası'}, ${f.name}`, short: `${front ? `Kapak${colors.size > 1 ? ` ${f.name}` : ''}` : 'Gövde'} levha`, finish: f.id, t, color: f.color, sheet, result };
   });
-  const bm = (st: Part['stock']) => (list.filter((s) => s.part.stock === st).reduce((a, s) => a + bandLength(s.part) * s.pieces.length, 0) / 1000) * 1.1;
+  const bm = (on: (s: Shape) => boolean) => (list.filter(on).reduce((a, s) => a + bandLength(s.part) * s.pieces.length, 0) / 1000) * 1.1;
   return {
     project: p, cabinets, shapes: list, pieces, stocks, hardware: [...hw.values()], partial, problems: issues, angled: !partial && plinthRuns(p).some((r) => (r.meets.left && r.f0 !== r.x0) || (r.meets.right && r.f1 !== r.x1)),
-    bands: [{ name: `Gövde ön kenar bandı, ${finish(p.style.carcass).name}`, t: mat.bandCarcass, m: Math.ceil(bm('carcass')) }, { name: `Kapak bandı, ${finish(p.style.front).name}`, t: mat.bandFront, m: Math.ceil(bm('front')) }].filter((b) => b.m > 0),
+    bands: [{ key: 'bant-govde', name: `Gövde ön kenar bandı, ${finish(p.style.carcass).name}`, t: mat.bandCarcass, m: Math.ceil(bm((s) => s.part.stock === 'carcass')) }, ...[...colors].map(([k, front]) => ({ key: `bant-kapak${tail(front)}`, name: `Kapak bandı, ${finish(front).name}`, t: mat.bandFront, m: Math.ceil(bm((s) => s.stock === k)) }))].filter((b) => b.m > 0),
     worktop: partial ? [] : worktops(p),
   };
 }

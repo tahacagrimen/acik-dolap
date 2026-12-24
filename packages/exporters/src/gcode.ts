@@ -16,6 +16,8 @@ export function minutes(text: string, rapid = 8000): number {
 const f = (v: number) => (Math.round(v * 1000) / 1000 + 0).toString();
 const same = (a: number, b: number) => Math.abs(a - b) < 0.01;
 
+/** Elde kalan parçanın dosya adına ölçüsü yazılır: tezgâha yanlış levha bağlanmasın. */
+export const ownTag = (s: StockPlan, i: number) => { const z = s.result.sizes[i]!; return z.own === undefined ? '' : `-elde-kalan-${Math.round(z.w)}x${Math.round(z.h)}`; };
 /** Z0 = levhanın üst yüzü, X0 Y0 = levhanın sol alt köşesi. */
 class Path {
   out: string[] = []; private x = NaN; private y = NaN; z = NaN;
@@ -83,8 +85,8 @@ export function programs(parts: PlacedCut[], t: number, o: CamOptions): ToolProg
 export const placedCuts = (r: Production, s: StockPlan, i: number): PlacedCut[] => s.result.sheets[i]!.map((at) => ({ cut: shapeOf(r, at.id).cut, at, label: r.pieces.get(at.id)!.label }));
 /** grbl: takım başına bir dosya. mach3: takım değişimli tek dosya (Mach3, LinuxCNC). */
 export function sheetGcode(r: Production, s: StockPlan, i: number, o: CamOptions = DEFAULT_CAM): { name: string; text: string }[] {
-  const P = programs(placedCuts(r, s, i), s.t, o), head = (n: string) => [`(${ascii(`${r.project.name} - ${s.name} ${i + 1}`).replace(/[()]/g, '')})`, `(${ascii(n)})`, `(Levha ${s.sheet.w}x${s.sheet.h}x${f(s.t)} mm. Sifir: sol alt kose, Z0 levha ust yuzu)`, '(Ilk kullanimda havada, sonra atik levhada dene)', 'G21', 'G90', 'G17', 'G94', ...(o.dialect === 'mach3' ? ['G40 G49 G80'] : [])];
+  const size = s.result.sizes[i]!, tag = `levha${i + 1}${ownTag(s, i)}`, P = programs(placedCuts(r, s, i), s.t, o), head = (n: string) => [`(${ascii(`${r.project.name} - ${s.name} ${i + 1}`).replace(/[()]/g, '')})`, `(${ascii(n)})`, `(${size.own === undefined ? 'Levha' : 'Elde kalan parca'} ${f(size.w)}x${f(size.h)}x${f(s.t)} mm. Sifir: sol alt kose, Z0 levha ust yuzu)`, '(Ilk kullanimda havada, sonra atik levhada dene)', 'G21', 'G90', 'G17', 'G94', ...(o.dialect === 'mach3' ? ['G40 G49 G80'] : [])];
   const spin = (c: Cutter) => [`M3 S${c.rpm}`, 'G4 P3', `G0 Z${f(o.safe)}`];
-  if (o.dialect === 'grbl') return P.map((p, k) => ({ name: `levha${i + 1}_${k + 1}_d${p.cutter.d}`, text: [...head(p.name), ...spin(p.cutter), ...p.lines, 'M5', 'G0 X0 Y0', 'M30', ''].join('\n') }));
-  return [{ name: `levha${i + 1}`, text: [...head('Takimlar: ' + P.map((p) => `T${p.cutter.no}=${p.name}`).join(', ')), ...P.flatMap((p) => ['M5', `T${p.cutter.no} M6 (${ascii(p.name)})`, `G43 H${p.cutter.no}`, ...spin(p.cutter), ...p.lines]), 'M5', 'G0 X0 Y0', 'M30', ''].join('\n') }];
+  if (o.dialect === 'grbl') return P.map((p, k) => ({ name: `${tag}_${k + 1}_d${p.cutter.d}`, text: [...head(p.name), ...spin(p.cutter), ...p.lines, 'M5', 'G0 X0 Y0', 'M30', ''].join('\n') }));
+  return [{ name: tag, text: [...head('Takimlar: ' + P.map((p) => `T${p.cutter.no}=${p.name}`).join(', ')), ...P.flatMap((p) => ['M5', `T${p.cutter.no} M6 (${ascii(p.name)})`, `G43 H${p.cutter.no}`, ...spin(p.cutter), ...p.lines]), 'M5', 'G0 X0 Y0', 'M30', ''].join('\n') }];
 }

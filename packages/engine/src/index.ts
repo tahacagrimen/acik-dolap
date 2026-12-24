@@ -11,3 +11,4 @@ export * from './modules.ts';
 export * from './lists.ts';
 export * from './conflicts.ts';
 export * from './trial.ts';
+export * from './guide.ts';

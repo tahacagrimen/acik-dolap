@@ -1,13 +1,15 @@
 import type { CamOptions, Cutter, Dialect, ShopRow, Single, Table } from '@acik-dolap/exporters';
 import { CAM_PRESETS, DEFAULT_CAM, SINGLES, camOptions, shopTotal } from '@acik-dolap/exporters/ayar';
 import { DEFAULT_SHEET, type SheetSize } from '@acik-dolap/nesting';
-import { labels, layoutPlans, planSvg } from '@acik-dolap/planner';
+import { PANELS, finish, labels, layoutPlans, planSvg, type Offcut } from '@acik-dolap/planner';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { readJson, writeJson } from '../library.ts';
+import { site } from '../share.ts';
 import { useStore } from '../store.ts';
 import type { Reply, Request, Summary } from '../worker/export.worker.ts';
 import { PlanView } from './Dialogs.tsx';
-import { Num, Segment } from './fields.tsx';
+import { Num, Pick, Segment } from './fields.tsx';
+import { Icon } from './icons.tsx';
 
 export const slug = (s: string) => s.toLocaleLowerCase('tr').replace(/[çğıöşü]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' })[c]!).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'mutfak';
 export function download(name: string, data: BlobPart, type: string) { const u = URL.createObjectURL(new Blob([data], { type })), a = document.createElement('a'); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 10_000); }
@@ -38,14 +40,27 @@ function Cam({ cam, onChange }: { cam: CamOptions; onChange: (c: CamOptions) => 
       <p className="not">Üç takım yeter: Ø10 ve Ø4 parmak freze, Ø3 matkap. Başka makine için DXF dosyalarını kullan.</p></section>
   );
 }
+const OWN = 'acik-dolap:artan', num = (v: unknown, a: number, b: number) => typeof v === 'number' && v >= a && v <= b;
+const readOwn = () => { const v = readJson<Offcut[]>(OWN, []); return Array.isArray(v) ? v.filter((q) => PANELS.some((f) => f.id === q?.finish) && num(q.t, 10, 30) && num(q.w, 100, 6000) && num(q.h, 100, 3000) && num(q.qty, 1, 50)).slice(0, 40) : []; };
+/** Önceki işlerden kalan parçalar. Tarayıcıda durur: atölyenindir, projeyle paylaşılmaz. */
+function Own({ own, stocks, onChange }: { own: Offcut[]; stocks: Summary['stocks']; onChange: (v: Offcut[]) => void }) {
+  const kinds = new Map([...stocks.map((s) => ({ finish: s.finish, t: s.t })), ...own].map((q) => [`${q.finish}|${q.t}`, `${finish(q.finish).name}, ${tr(q.t)} mm`])), put = (i: number, c: Partial<Offcut>) => onChange(own.map((q, k) => (k === i ? { ...q, ...c } : q))), n = own.reduce((a, q) => a + q.qty, 0), first = stocks[0];
+  return (
+    <details className="satir"><summary><b>Elimde kalan parçalar</b><span>{n ? `${n} parça` : 'Varsa önce onlar kullanılır'}</span></summary>
+      {own.map((q, i) => <div key={i} className="artan"><Pick label="Levha" value={`${q.finish}|${q.t}`} options={[...kinds]} onChange={(v) => { const [f, t] = v.split('|') as [string, string]; put(i, { finish: f, t: Number(t) }); }} /><button className="yalin kare" aria-label="Parçayı listeden çıkar" title="Parçayı listeden çıkar" onClick={() => onChange(own.filter((_, k) => k !== i))}><Icon n="sil" /></button>
+        <div className="ucl"><Num label="Boy" value={q.w} min={150} max={6000} onChange={(w) => put(i, { w })} /><Num label="En" value={q.h} min={150} max={3000} onChange={(h) => put(i, { h })} /><Num label="Adet" unit="" value={q.qty} min={1} max={50} step={1} onChange={(qty) => put(i, { qty })} /></div></div>)}
+      <button className="genis" disabled={!first} onClick={() => onChange([...own, { finish: first!.finish, t: first!.t, w: 1200, h: 600, qty: 1 }])}>Parça ekle</button>
+      <p className="not">Kenarları düzgün kesilmiş, dikdörtgen parçaları yaz. Ahşap desende boy, damar yönüdür. Liste bu tarayıcıda durur, projeyle paylaşılmaz.</p></details>
+  );
+}
 type View = 'yerlesim' | 'levha' | 'kesim' | 'bant' | 'satin';
 const VIEWS: [View, string][] = [['yerlesim', 'Yerleşim planı'], ['levha', 'Levhalar'], ['kesim', 'Kesim listesi'], ['bant', 'Kenar bandı'], ['satin', 'Satın alma']];
 export function Production() {
   const { project, set, say } = useStore(), saved = useMemo(() => { const v = readJson<{ sheet: SheetSize; cam: Partial<CamOptions> }>('acik-dolap:cnc', { sheet: DEFAULT_SHEET, cam: DEFAULT_CAM }); return { sheet: Object.values({ ...DEFAULT_SHEET, ...v.sheet }).every((n) => Number.isFinite(n)) ? { ...DEFAULT_SHEET, ...v.sheet } : DEFAULT_SHEET, cam: camOptions(v.cam) }; }, []);
-  const [sheet, setSheet] = useState<SheetSize>(saved.sheet), [cam, setCam] = useState<CamOptions>(saved.cam), [picked, setPicked] = useState<string[]>(), [s, setS] = useState<Summary>(), [step, setStep] = useState<string>(), [err, setErr] = useState<string>(), [tab, setTab] = useState<View>('yerlesim'), w = useRef<Worker>(undefined), sum = useRef(0), job = useRef(0), n = useRef(0);
+  const [sheet, setSheet] = useState<SheetSize>(saved.sheet), [cam, setCam] = useState<CamOptions>(saved.cam), [own, setOwn] = useState<Offcut[]>(readOwn), [picked, setPicked] = useState<string[]>(), [s, setS] = useState<Summary>(), [step, setStep] = useState<string>(), [err, setErr] = useState<string>(), [tab, setTab] = useState<View>('yerlesim'), w = useRef<Worker>(undefined), sum = useRef(0), job = useRef(0), n = useRef(0);
   // dokunulmamış ayar saklanmaz; varsayılanlar iyileşince kullanıcıya da ulaşır
   useEffect(() => { if (sheet !== saved.sheet || cam !== saved.cam) writeJson('acik-dolap:cnc', { sheet, cam }); }, [sheet, cam]);
-  const ask = (r: Request) => w.current!.postMessage(r), common = { project, sheet, cam, ...(picked ? { only: picked } : {}) };
+  const ask = (r: Request) => w.current!.postMessage(r), common = { project, sheet, cam, own, site: site(), ...(picked ? { only: picked } : {}) };
   useEffect(() => {
     w.current = new Worker(new URL('../worker/export.worker.ts', import.meta.url), { type: 'module' });
     w.current.onmessage = ({ data: r }: MessageEvent<Reply>) => {
@@ -60,13 +75,13 @@ export function Production() {
   }, []);
   // ad ve fiyat değişince levhalar yeniden yerleştirilmez
   const design = useMemo(() => JSON.stringify([project.room, project.items, project.style]), [project]);
-  useEffect(() => { setErr(undefined); ask({ ...common, id: (sum.current = ++n.current), kind: 'ozet' }); }, [design, sheet, cam, picked]);
+  useEffect(() => { setErr(undefined); ask({ ...common, id: (sum.current = ++n.current), kind: 'ozet' }); }, [design, sheet, cam, picked, own]);
   const run = (r: { kind: 'paket' } | { kind: 'dosya'; file: Single }) => { setErr(undefined); setStep('Hazırlanıyor'); ask({ ...common, ...r, id: (job.current = ++n.current) }); };
   const lab = useMemo(() => [...labels(project)].map(([id, l]) => ({ id, l })).sort((a, b) => Number(b.l[0] === 'D') - Number(a.l[0] === 'D') || a.l.localeCompare(b.l, 'tr', { numeric: true })).filter(({ id }) => { const i = project.items.find((k) => k.id === id)!.spec; return !i.space || i.space === 'filler' || !!i.panel; }), [design]);
   const plans = useMemo(() => { const p = layoutPlans(project); return [...p.views, ...p.tops].map((v) => ({ t: v.title, notes: v.notes, svg: planSvg(v) })); }, [design]);
   const errors = [...(s?.problems.filter((p) => p.level === 'error').map((p) => p.text) ?? []), ...(s?.stocks.flatMap((q) => q.unplaced.map((u) => `${u} bu levhaya sığmıyor.`)) ?? [])], hints = s?.problems.some((p) => p.level === 'hint') && !picked;
   const warns = [...(s?.problems.filter((p) => p.level === 'warn') ?? []).reduce((m, p) => { const q = /^([DCK]\d+): (.*)$/s.exec(p.text), k = q ? q[2]! : p.text; return m.set(k, [...(m.get(k) ?? []), ...(q ? [q[1]!] : [])]); }, new Map<string, string[]>())].map(([t, d]) => (d.length ? `${d.join(', ')}: ${t}` : t));
-  const sheets = s?.stocks.reduce((a, q) => a + q.sheets.length, 0) ?? 0, empty = !project.items.length || picked?.length === 0, stop = !s || !!step || errors.length > 0 || empty, time = s ? Math.round(s.minutes) : 0;
+  const sheets = s?.stocks.reduce((a, q) => a + q.sheets.filter((z) => !z.own).length, 0) ?? 0, empty = !project.items.length || picked?.length === 0, stop = !s || !!step || errors.length > 0 || empty, time = s ? Math.round(s.minutes) : 0;
   return (
     <main className="uretim">
       <div className="yan">
@@ -80,7 +95,7 @@ export function Production() {
         <p className="not">{!project.items.length ? 'Henüz dolap yok. Tasarıma dönüp en az bir dolap ekle.' : empty ? 'Listeden en az bir dolap seç.' : 'DXF, SVG, G-code, CSV, Excel, PDF çizimler, montaj kılavuzu, etiketler, 3D model ve deneme köşesi.'}</p>
         <details className="satir"><summary><b>Tek tek indir</b></summary><div className="tekil">{(Object.entries(SINGLES) as [Single, string][]).map(([k, t]) => <button key={k} className="yalin" disabled={k === 'deneme' ? !!step : stop} onClick={() => run({ kind: 'dosya', file: k })}>{t}</button>)}</div></details>
         <section><h2>Ne üretilecek?</h2><Segment label="Kapsam" value={picked ? 'sec' : 'hep'} options={[['hep', 'Bütün mutfak'], ['sec', 'Seçtiklerim']] as const} onChange={(v) => setPicked(v === 'sec' ? lab.slice(0, 1).map((q) => q.id) : undefined)} />{picked && <><div className="cipler">{lab.map(({ id, l }) => <button key={id} aria-pressed={picked.includes(id)} onClick={() => setPicked(picked.includes(id) ? picked.filter((q) => q !== id) : [...picked, id])}>{l}</button>)}</div><p className="not">Tek dolapla başlamak ya da sonradan dolap eklemek için. Baza ve tezgâh bu listeye girmez.</p></>}</section>
-        <section><h2>Levha</h2><div className="ikil"><Num label="Boy" value={sheet.w} min={600} max={6000} onChange={(v) => setSheet({ ...sheet, w: v })} /><Num label="En" value={sheet.h} min={400} max={3000} onChange={(v) => setSheet({ ...sheet, h: v })} /><Num label="Parça arası" value={sheet.gap} min={12} max={40} step={1} onChange={(v) => setSheet({ ...sheet, gap: v })} /><Num label="Kenar payı" value={sheet.trim} min={10} max={50} step={1} onChange={(v) => setSheet({ ...sheet, trim: v })} /></div></section>
+        <section><h2>Levha</h2><div className="ikil"><Num label="Boy" value={sheet.w} min={600} max={6000} onChange={(v) => setSheet({ ...sheet, w: v })} /><Num label="En" value={sheet.h} min={400} max={3000} onChange={(v) => setSheet({ ...sheet, h: v })} /><Num label="Parça arası" value={sheet.gap} min={12} max={40} step={1} onChange={(v) => setSheet({ ...sheet, gap: v })} /><Num label="Kenar payı" value={sheet.trim} min={10} max={50} step={1} onChange={(v) => setSheet({ ...sheet, trim: v })} /></div><Own own={own} stocks={s?.stocks ?? []} onChange={(v) => { setOwn(v); writeJson(OWN, v); }} /></section>
         <Cam cam={cam} onChange={setCam} />
         <div className="kutucuk"><b>Kesmeden önce</b><ul><li>G-code gerçek makinede denenmedi. Önce havada çalıştır, sonra deneme köşesini kes.</li><li>Ray ve menteşe deliklerini kendi aksesuarınla karşılaştır.</li>{warns.map((x) => <li key={x}>{x}</li>)}</ul></div>
       </div>
@@ -88,7 +103,8 @@ export function Production() {
         <nav className="sekme">{VIEWS.map(([k, t]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{t}</button>)}</nav>
         {empty ? <p className="bekle">{project.items.length ? 'Soldan en az bir dolap seç.' : 'Henüz dolap yok.'}</p> : tab === 'yerlesim' ? <div className="planlar">{plans.map((v) => <figure key={v.t}><h2>{v.t}</h2><PlanView svg={v.svg} />{v.notes.map((x) => <figcaption key={x}>{x}</figcaption>)}</figure>)}</div> : !s ? <p className="bekle">Parçalar levhalara yerleştiriliyor…</p> : tab === 'levha' ? <>
           <ul className="lejant"><li><i style={{ background: '#8fb2ff' }} />3 mm yuva</li><li><i style={{ background: '#1f3fd8' }} />Vida kanalı</li><li><i style={{ background: '#d9480f' }} />Kör delik</li><li><i style={{ background: '#14181f' }} />Boydan boya</li></ul>
-          {s.stocks.map((q) => <section key={q.key} className="stok"><h2>{q.name}, {String(q.t).replace('.', ',')} mm<span>{q.sheets.length} levha, %{Math.round(q.yield * 100)} dolu</span></h2><div className="levhalar">{q.sheets.map((x, i) => <figure key={i}><div dangerouslySetInnerHTML={{ __html: x }} /><figcaption>Levha {i + 1}</figcaption></figure>)}</div></section>)}
+          {s.stocks.map((q) => { const mine = q.sheets.filter((z) => z.own).length, fresh = q.sheets.length - mine, left = q.sheets.flatMap((z) => z.left).sort((a, b) => b[0] * b[1] - a[0] * a[1]); return <section key={q.key} className="stok"><h2>{q.name}, {tr(q.t)} mm<span>{[fresh && `${fresh} levha`, mine && `elindeki ${mine} parça`].filter(Boolean).join(' ve ')}, %{Math.round(q.yield * 100)} dolu</span></h2><div className="levhalar">{q.sheets.map((z, i) => <figure key={i} className={z.own ? 'kendi' : ''}><div dangerouslySetInnerHTML={{ __html: z.svg }} /><figcaption>{i + 1}. {z.own ? `Elindeki parça, ${z.w} × ${z.h}` : 'Levha'}</figcaption></figure>)}</div>
+            {left.length > 0 && <p className="not">Kesimden sonra işe yarar parça kalıyor: {left.slice(0, 6).map(([w, h]) => `${w} × ${h}`).join(', ')}{left.length > 6 ? ` ve ${left.length - 6} küçük parça` : ''} mm. Sonraki işte “Elimde kalan parçalar” listesine yaz.</p>}</section>; })}
         </> : tab === 'kesim' ? <Rows t={s.tables.cut} cols={[0, 1, 2, 3, 4, 5, 10, 11]} /> : tab === 'bant' ? <Rows t={s.tables.band} cols={[0, 1, 2, 3, 4, 5, 6]} /> : <Shop rows={s.shop} />}
       </div>
     </main>

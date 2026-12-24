@@ -19,5 +19,5 @@ export function lastOpen(): { id: string; project: Project } | undefined {
   const ids = [get(OPEN), ...entries().map((e) => e.id)]; for (const id of ids) { const project = id ? load(id) : undefined; if (id && project) return { id, project }; }
   return undefined;
 }
-export function readJson<T extends object>(k: string, d: T): T { try { const v: unknown = JSON.parse(get(k) ?? 'null'); return v && typeof v === 'object' ? { ...d, ...v } : d; } catch { return d; } }
+export function readJson<T extends object>(k: string, d: T): T { try { const v: unknown = JSON.parse(get(k) ?? 'null'); if (Array.isArray(d)) return Array.isArray(v) ? (v as T) : d; return v && typeof v === 'object' ? { ...d, ...v } : d; } catch { return d; } }
 export function writeJson(k: string, v: object) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ayar yalnız bu oturumda geçerli olur */ } }
