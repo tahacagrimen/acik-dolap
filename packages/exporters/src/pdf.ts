@@ -1,5 +1,5 @@
 import fontkit from '@pdf-lib/fontkit';
-import { LineCapStyle, PDFDocument, degrees, rgb, type PDFFont, type PDFPage, type RGB } from 'pdf-lib';
+import { LineCapStyle, PDFDocument, degrees, fill, popGraphicsState, pushGraphicsState, rectangle, rgb, setFillingGrayscaleColor, type PDFFont, type PDFPage, type RGB } from 'pdf-lib';
 import qrcode from 'qrcode-generator';
 import { bandLength, moduleDef } from '@acik-dolap/engine';
 import { layoutPlans, topPlan, type Plan, type Production, type Project, type Shape } from '@acik-dolap/planner';
@@ -29,12 +29,15 @@ class Doc {
   line(x0: number, y0: number, x1: number, y1: number, c = INK, w = 0.25, round = false) { this.page.drawLine({ start: { x: x0 * MM, y: this.y(y0) }, end: { x: x1 * MM, y: this.y(y1) }, thickness: w * MM, color: hex(c), ...(round ? { lineCap: LineCapStyle.Round } : {}) }); }
   rect(x: number, y: number, w: number, h: number, fill?: string, stroke?: string, sw = 0.25) { this.page.drawRectangle({ x: x * MM, y: this.y(y + h), width: w * MM, height: h * MM, ...(fill ? { color: hex(fill) } : { opacity: 0 }), ...(stroke ? { borderColor: hex(stroke), borderWidth: sw * MM } : {}) }); }
   circle(x: number, y: number, r: number, c: string) { this.page.drawCircle({ x: x * MM, y: this.y(y), size: r * MM, color: hex(c) }); }
-  /** Çizimi kutuya sığdırır */
-  /** Aynı satırdaki dolu kareler tek dikdörtgen çizilir */
+  private codes = new Map<string, { n: number; runs: [number, number, number][] }>();
+  /** Aynı satırdaki dolu kareler tek dikdörtgendir; bütün kod tek dolguyla çizilir. Yüzlerce etikette hız ve dosya boyu buna bağlı. */
   qr(text: string, x: number, y: number, size: number) {
-    const q = qrcode(0, 'M'); q.addData(text, 'Byte'); q.make(); const n = q.getModuleCount(), k = size / n;
-    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) if (q.isDark(a, b)) { let c = b; while (c + 1 < n && q.isDark(a, c + 1)) c++; this.rect(x + b * k, y + a * k, (c - b + 1) * k, k + 0.02, '#000000'); b = c; }
+    let e = this.codes.get(text);
+    if (!e) { const q = qrcode(0, 'M'); q.addData(text, 'Byte'); q.make(); const n = q.getModuleCount(); e = { n, runs: [] }; for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) if (q.isDark(a, b)) { let c = b; while (c + 1 < n && q.isDark(a, c + 1)) c++; e.runs.push([a, b, c - b + 1]); b = c; } this.codes.set(text, e); }
+    const k = size / e.n, r3 = (v: number) => Math.round(v * 1000) / 1000;
+    this.page.pushOperators(pushGraphicsState(), setFillingGrayscaleColor(0), ...e.runs.map(([a, b, w]) => rectangle(r3((x + b * k) * MM), r3(this.y(y + (a + 1) * k + 0.02)), r3(w * k * MM), r3((k + 0.02) * MM))), fill(), popGraphicsState());
   }
+  /** Çizimi kutuya sığdırır */
   drawing(d: Drawing, x: number, y: number, w: number, h: number, ball = 2.6) {
     const [x0, y0, x1, y1] = d.box, k = Math.min(w / (x1 - x0), h / (y1 - y0)), ox = x + (w - (x1 - x0) * k) / 2 - x0 * k, oy = y + (h - (y1 - y0) * k) / 2 - y0 * k;
     for (const s of d.shapes) this.page.drawSvgPath(s.d, { x: ox * MM, y: this.y(oy), scale: k * MM, ...(s.fill ? { color: hex(s.fill), opacity: s.opacity ?? 1 } : {}), ...(s.stroke ? { borderColor: hex(s.stroke), borderWidth: 0.18 / k, borderOpacity: s.opacity ? 0.7 : 1 } : {}) });

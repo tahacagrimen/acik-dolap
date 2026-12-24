@@ -27,7 +27,7 @@ it('tek dolap seçilince yalnız onun dosyaları çıkar', async () => {
   const p = sampleProject(), id = [...labels(p)].find(([, l]) => l === 'D3')![0], f = await bundle(p, { kernel: k, fonts, only: [id] }), csv = strFromU8(f.get('listeler/kesim-listesi.csv')!);
   expect(f.has('pdf/yerlesim-plani.pdf')).toBe(false); expect(csv).toMatch(/D3-/); expect(csv).not.toMatch(/D4-|BZ-/);
 }, 30_000);
-it.each(Object.keys(SINGLES) as Single[])('tek dosya: %s', async (kind) => { const d = await single(kind, sampleProject(), { fonts }); expect(d.data.length).toBeGreaterThan(1000); expect(String.fromCharCode(...d.data.slice(0, 2))).toBe(d.name.endsWith('.pdf') ? '%P' : 'PK'); });
+it.each(Object.keys(SINGLES) as Single[])('tek dosya: %s', async (kind) => { const d = await single(kind, sampleProject(), { fonts }); expect(d.data.length).toBeGreaterThan(1000); expect(String.fromCharCode(...d.data.slice(0, 2))).toBe(d.name.endsWith('.pdf') ? '%P' : 'PK'); }, 30_000);
 it('hatalı düzen dosya vermez', async () => { const p = emptyProject(); const a = newItem(p, 'base1', 0, 300, 'a'); p.items.push(a, { ...structuredClone(a), id: 'b' }); await expect(bundle(p, { kernel: k, fonts })).rejects.toBeInstanceOf(ProductionError); await expect(bundle(emptyProject(), { kernel: k, fonts })).rejects.toBeInstanceOf(ProductionError); });
 it('yalnız cihaz ve dolgu da üretilebilir', async () => { const p = emptyProject(); p.items.push(newItem(p, 'dishwasher', 0, 600, 'a')); const f = await bundle(p, { kernel: k, fonts }); expect(await pages(f.get('pdf/montaj-kilavuzu.pdf')!)).toBeGreaterThan(1); });
 
