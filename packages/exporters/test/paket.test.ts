@@ -4,7 +4,8 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { PDFDocument } from 'pdf-lib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { checkCabinet, loadKernel, type Kernel } from '@acik-dolap/geometry';
-import { labels, newItem, parseProject, produce, produceTrial, sampleProject, emptyProject, type Project } from '@acik-dolap/planner';
+import { DEFAULT_AUTO, at, autoLayout, labels, lights, newItem, parseProject, roomForm, produce, produceTrial, sampleProject, emptyProject, type Project } from '@acik-dolap/planner';
+import { glb } from '../src/glb.ts';
 import { CAM_PRESETS, SINGLES, DEFAULT_CAM, ProductionError, bundle, camOptions, cutMinutes, installSteps, minutes, programs, placedCuts, sheetGcode, shopRows, shopTotal, simulate, single, trialFiles, zip, type Single } from '../src/index.ts';
 
 const req = createRequire(import.meta.url), font = (n: string) => new Uint8Array(readFileSync(req.resolve(`dejavu-fonts-ttf/ttf/${n}.ttf`))), fonts = { regular: font('DejaVuSans'), bold: font('DejaVuSans-Bold') };
@@ -29,6 +30,17 @@ it('tek dolap seçilince yalnız onun dosyaları çıkar', async () => {
 it.each(Object.keys(SINGLES) as Single[])('tek dosya: %s', async (kind) => { const d = await single(kind, sampleProject(), { fonts }); expect(d.data.length).toBeGreaterThan(1000); expect(String.fromCharCode(...d.data.slice(0, 2))).toBe(d.name.endsWith('.pdf') ? '%P' : 'PK'); });
 it('hatalı düzen dosya vermez', async () => { const p = emptyProject(); const a = newItem(p, 'base1', 0, 300, 'a'); p.items.push(a, { ...structuredClone(a), id: 'b' }); await expect(bundle(p, { kernel: k, fonts })).rejects.toBeInstanceOf(ProductionError); await expect(bundle(emptyProject(), { kernel: k, fonts })).rejects.toBeInstanceOf(ProductionError); });
 it('yalnız cihaz ve dolgu da üretilebilir', async () => { const p = emptyProject(); p.items.push(newItem(p, 'dishwasher', 0, 600, 'a')); const f = await bundle(p, { kernel: k, fonts }); expect(await pages(f.get('pdf/montaj-kilavuzu.pdf')!)).toBeGreaterThan(1); });
+
+it.each(['rect', 'cut'] as const)('LED çıtası 3D modelde de dolabın altında, delikleri duvara bakar: %s oda', (form) => {
+  const e = emptyProject(), p = autoLayout({ ...e, room: { ...e.room, pts: roomForm(form, 4200, 3600) } }, { ...DEFAULT_AUTO, light: true }), d = glb(produce(p), k), v = new DataView(d.buffer, d.byteOffset), j = JSON.parse(strFromU8(d.subarray(20, 20 + v.getUint32(12, true)))) as { nodes: { name: string; mesh?: number; matrix: number[]; children?: number[] }[]; meshes: { primitives: { attributes: { POSITION: number } }[] }[]; accessors: { min: number[]; max: number[] }[] };
+  const ls = lights(p); expect(ls.length).toBeGreaterThan(0); const map = (m: number[], q: number[]) => [0, 1, 2].map((r) => m[r]! * q[0]! + m[4 + r]! * q[1]! + m[8 + r]! * q[2]! + m[12 + r]!);
+  const seen = j.nodes.filter((n) => /^LED-\d+[a-z]?$/.test(n.name)); expect(seen.length).toBe(ls.length);
+  for (const l of ls) {
+    const n = seen.find((q) => q.name === `LED-${l.part.code}`)!, c = j.nodes[n.children![0]!]!, a = j.accessors[j.meshes[c.mesh!]!.primitives[0]!.attributes.POSITION]!, W = (q: number[]) => { const [X, Y, Z] = map(n.matrix, map(c.matrix, q)); return [X! * 1000, -Z! * 1000, Y! * 1000]; }, near = (q: number[], w: number[]) => q.forEach((x, i) => expect(Math.abs(x - w[i]!), l.part.code).toBeLessThan(0.05));
+    const [L, h, t] = l.part.size, wall = (x: number, y: number, z: number) => [...at(p.room, l.wall, x, y), z]; expect(a.max[0]! - a.min[0]!).toBeCloseTo(L, 1);
+    near(W([L, h, 0]), wall(l.x0, l.y, l.z)); near(W([0, 0, 0]), wall(l.x1, l.y, l.z - p.style.light)); near(W([L, h, t]), wall(l.x0, l.y - p.style.tFront, l.z));
+  }
+}, 30_000);
 
 describe('deneme köşesi', () => {
   it.each([17, 18, 18.6])('%s mm levhada gerçek birleşimle aynı geçer', (t) => {

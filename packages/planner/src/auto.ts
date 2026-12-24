@@ -1,5 +1,5 @@
 import { moduleDef, type CabinetSpec, type ModuleType } from '@acik-dolap/engine';
-import { FRONT_DEPTH, hasHob, wallLength, type Item, type Project, type Wall } from './room.ts';
+import { FRONT_DEPTH, block, clip, columnBlock, hasHob, next, openSpans, prev, range, square, subtract, toWall, wallLength, walls, type Item, type Project, type Vec2, type Wall } from './room.ts';
 import { HOOD_GAP, finishUp, itemProblems, mountZ, orient, problems } from './place.ts';
 
 export type KitchenShape = 'I' | 'L' | 'U';
@@ -10,6 +10,8 @@ export interface AutoOptions {
   oven: 'under' | 'tall' | 'range';
   dishwasher: boolean;
   uppers: boolean;
+  /** Üst dolapların altına LED çıtası */
+  light?: boolean;
 }
 export const DEFAULT_AUTO: AutoOptions = { shape: 'L', fridge: 'built', oven: 'under', dishwasher: true, uppers: true };
 
@@ -18,20 +20,16 @@ type Span = [number, number];
 type Slot = ModuleType | 'flex';
 const FILL = 50, OPEN = 18, CORNER = 1000, UPPER_CORNER = 700, MIN = 300, MAX = 900, /** ocağın yanında, üstüne görünen panelli dolap sığan yer */ END = 320, BASE_D = 560 + FRONT_DEPTH;
 
-/** Kapı, kolon ve alçak pencereler dışında kalan duvar aralıkları */
+/** Kapı, kolon, çıkıntı ve alçak pencereler dışında kalan duvar aralıkları */
 function freeSpans(p: Project, w: Wall): Span[] {
-  const L = wallLength(p.room, w), top = p.style.leg + 720 + p.style.top, R = w % 2 ? p.room.w : p.room.d, cut: Span[] = [];
-  for (const o of p.room.openings) if (o.wall === w && (o.kind === 'door' || o.sill < top)) cut.push([o.x, o.x + o.w]);
-  // yandaki duvarın kapısı köşeye yakınsa önü açık kalır
-  for (const o of p.room.openings) if (o.kind === 'door') { if ((o.wall + 1) % 4 === w && o.x + o.w > wallLength(p.room, o.wall) - BASE_D) cut.push([0, 600]); if ((w + 1) % 4 === o.wall && o.x < BASE_D) cut.push([L - 600, L]); }
-  for (const c of p.room.columns) {
-    const [a, b, d] = w === 0 ? [c.x, c.x + c.w, p.room.d - c.y - c.d] : w === 1 ? [p.room.d - c.y - c.d, p.room.d - c.y, R - c.x - c.w] : w === 2 ? [p.room.w - c.x - c.w, p.room.w - c.x, c.y] : [c.y, c.y + c.d, c.x];
-    if (d < BASE_D) cut.push([a, b]);
+  const top = p.style.leg + 720 + p.style.top, cut: Span[] = [], into = (q: Vec2[]) => { const v = clip(q.map((k) => toWall(p.room, w, k)), 1, 1, BASE_D - 1); if (v.length > 2) cut.push(range(v, 0)); };
+  for (const o of p.room.openings) {
+    if (o.wall === w) { if (o.kind === 'door' || o.sill < top) cut.push([o.x, o.x + o.w]); }
+    // yandaki duvarın kapısı köşeye yakınsa önü açık kalır
+    else if (o.kind === 'door') into(block(p.room, o.wall, o.x, o.x + o.w, 0, 600, 0, 1).p);
   }
-  let at = 0; const o: Span[] = [];
-  for (const [a, b] of cut.sort((x, y) => x[0] - y[0])) { if (a > at) o.push([at, a]); at = Math.max(at, b); }
-  if (at < L) o.push([at, L]);
-  return o;
+  for (const c of p.room.columns) into(columnBlock(c, 1).p);
+  return subtract(openSpans(p.room, w, BASE_D), cut);
 }
 const longest = (s: Span[]) => [...s].sort((a, b) => b[1] - b[0] - a[1] + a[0])[0];
 /** F genişliğini 300–900 mm arası dolaplara böler. even: hepsi birebir aynı, artan birkaç mm boş kalır */
@@ -42,11 +40,16 @@ function split(F: number, ideal = 600, even = false): number[] {
 }
 
 export function autoLayout(p: Project, o: AutoOptions): Project {
-  const best = plans(o).map(([main, side]) => { const q = build(p, o, main, side); return { q, s: score(q, o) }; }).sort((a, b) => b.s - a.s)[0]!;
+  const best = plans(p, o).map(([main, side]) => { const q = build(p, o, main, side); return { q, s: score(q, o) }; }).sort((a, b) => b.s - a.s)[0]!;
   return best.q;
 }
 type Plan = [Wall, Wall[]];
-const plans = (o: AutoOptions): Plan[] => ([0, 1, 2, 3] as Wall[]).flatMap((w): Plan[] => { const n = ((w + 1) % 4) as Wall, b = ((w + 3) % 4) as Wall; return o.shape === 'I' ? [[w, []]] : o.shape === 'L' ? [[w, [n]], [w, [b]]] : [[w, [b, n]]]; });
+/** Dik köşesi olan duvarlar L ve U için, yeterince uzun her duvar tek sıra için denenir */
+function plans({ room: r }: Project, o: AutoOptions): Plan[] {
+  const long = walls(r).filter((w) => wallLength(r, w) >= 900).sort((a, b) => wallLength(r, b) - wallLength(r, a)).slice(0, 8).sort((a, b) => a - b), one = (long.length ? long : [0]).map((w): Plan => [w, []]);
+  const l = long.flatMap((w): Plan[] => [...(square(r, next(r, w)) ? [[w, [next(r, w)]] as Plan] : []), ...(square(r, w) ? [[w, [prev(r, w)]] as Plan] : [])]), u = long.filter((w) => square(r, w) && square(r, next(r, w)) && r.pts.length > 3).map((w): Plan => [w, [prev(r, w), next(r, w)]]);
+  return o.shape === 'U' && u.length ? u : o.shape !== 'I' && l.length ? l : one;
+}
 function score(p: Project, o: AutoOptions): number {
   const has = (f: (s: CabinetSpec) => boolean) => Number(p.items.some((i) => f(i.spec))), want = has((s) => s.type === 'sink') * 6 + has(hasHob) * 6 + has((s) => s.space === 'fridge' || s.type === 'fridge') * Number(o.fridge !== 'none') * 4 + has((s) => s.space === 'dishwasher') * Number(o.dishwasher) * 3 + has((s) => s.zones.some((z) => z.kind === 'oven') || s.space === 'range') * 4;
   const walls = new Set(p.items.filter((i) => i.spec.mount === 'base').map((i) => i.wall)).size, list = problems(p);
@@ -65,7 +68,7 @@ function build(room: Project, o: AutoOptions, main: Wall, sides: Wall[]): Projec
   for (const w of [main, ...sides]) { const s = longest(freeSpans(p, w)); if (s) span.set(w, [...s]); }
   const m = span.get(main); if (!m) return p;
   for (const s of sides) {
-    const q = span.get(s), L = wallLength(p.room, main), S = wallLength(p.room, s), after = (main + 1) % 4 === s; if (!q) continue;
+    const q = span.get(s), L = wallLength(p.room, main), S = wallLength(p.room, s), after = next(p.room, main) === s; if (!q) continue;
     const reaches = after ? m[1] >= L - 1 && q[0] <= 1 : m[0] <= 1 && q[1] >= S - 1;
     if (!reaches || q[1] - q[0] < BASE_D + FILL + 600 || m[1] - m[0] < CORNER + 900 || !put('corner', main, after ? L - CORNER : 0)) { span.delete(s); continue; }
     if (after) { m[1] = L - CORNER; q[0] = BASE_D + FILL; } else { m[0] = CORNER; q[1] = S - BASE_D - FILL; }
@@ -76,14 +79,15 @@ function build(room: Project, o: AutoOptions, main: Wall, sides: Wall[]): Projec
     fill(p, put, w, [s[0] + (ol ? (s[0] < 1 ? FILL : OPEN) : 0), s[1] - (or ? (s[1] > L - 1 ? FILL : OPEN) : 0)], slots, sinkWall, w === main && !or);
   };
   const cold: Slot[] = [...(o.fridge === 'built' ? ['fridge' as const] : o.fridge === 'free' ? ['fridgeFree' as const] : []), ...(o.oven === 'tall' ? ['tallOven' as const] : [])], wash: Slot[] = ['flex', 'sink', ...(o.dishwasher ? ['dishwasher' as const] : [])], cook: Slot[] = ['flex', o.oven === 'range' ? 'range' : o.oven === 'under' ? 'oven' : 'drawer', 'flex'];
-  const live = sides.filter((s) => span.has(s)), side = live.find((s) => (main + 1) % 4 === s) ?? live[0], other = live.find((s) => s !== side), left = side !== undefined && (main + 1) % 4 !== side;
+  const live = sides.filter((s) => span.has(s)), side = live.find((s) => next(p.room, main) === s) ?? live[0], other = live.find((s) => s !== side), left = side !== undefined && next(p.room, main) !== side;
   if (side === undefined) run(main, [...cold, ...wash, ...cook], true);
   else {
     const mainRow = other === undefined ? [...cold, ...wash, 'flex' as const] : [...wash, 'flex' as const];
     run(main, left ? mainRow.reverse() : mainRow, true); run(side, cook, false);
-    if (other !== undefined) run(other, (main + 1) % 4 === other ? ['flex', ...cold.reverse()] : [...cold, 'flex'], false);
+    if (other !== undefined) run(other, next(p.room, main) === other ? ['flex', ...cold.reverse()] : [...cold, 'flex'], false);
   }
   if (o.uppers) uppers(p, put);
+  if (o.uppers && o.light) for (const i of p.items) if (i.spec.mount === 'wall' && !i.spec.space) i.spec.light = true;
   return finishUp(p);
 }
 /** Sabit modülleri sırayla koyar; kalan genişliği, evyeyi pencereye ve ocağı uçlardan uzağa getirecek biçimde esnek dolaplara böler. Sığmayanlar sondan bırakılır. */
@@ -116,10 +120,10 @@ function fill(p: Project, put: (t: ModuleType, w: Wall, x: number, W?: number, f
 function uppers(p: Project, put: (t: ModuleType, w: Wall, x: number, W?: number, f?: (i: Item) => void) => boolean) {
   const tall = p.items.find((i) => i.spec.mount === 'tall' && !i.spec.space), H = 720, z = Math.min(p.room.h - H - 20, tall ? tall.z + tall.spec.H - H : 1450), low = p.style.leg + 720 + p.style.top; if (z < low + 450) return;
   const spans = new Map<Wall, Span[]>(), corners = p.items.filter((i) => i.spec.type === 'corner');
-  for (const w of [0, 1, 2, 3] as Wall[]) { const s: Span[] = []; for (const i of p.items.filter((k) => k.wall === w && k.spec.mount === 'base').sort((a, b) => a.x - b.x)) { const l = s.at(-1); if (l && i.x - l[1] < 1) l[1] = i.x + i.spec.W; else s.push([i.x, i.x + i.spec.W]); } spans.set(w, s); }
+  for (const w of walls(p.room)) { const s: Span[] = []; for (const i of p.items.filter((k) => k.wall === w && k.spec.mount === 'base').sort((a, b) => a.x - b.x)) { const l = s.at(-1); if (l && i.x - l[1] < 1) l[1] = i.x + i.spec.W; else s.push([i.x, i.x + i.spec.W]); } spans.set(w, s); }
   const window = (w: Wall, a: number, b: number) => p.room.openings.some((o) => o.wall === w && o.sill + o.h > z - 50 && o.x < b && o.x + o.w > a), blocked = (w: Wall): Span[] => p.room.openings.filter((o) => o.wall === w && o.sill + o.h > z).map((o): Span => [o.x - 20, o.x + o.w + 20]);
   for (const c of corners) {
-    const L = wallLength(p.room, c.wall), right = c.x > 1, w = ((c.wall + (right ? 1 : 3)) % 4) as Wall, W = wallLength(p.room, w), reach = 320 + FRONT_DEPTH + FILL, own = spans.get(c.wall)!, nb = spans.get(w)!;
+    const L = wallLength(p.room, c.wall), right = c.x > 1, w = right ? next(p.room, c.wall) : prev(p.room, c.wall), W = wallLength(p.room, w), reach = 320 + FRONT_DEPTH + FILL, own = spans.get(c.wall)!, nb = spans.get(w)!;
     const x = right ? L - UPPER_CORNER : 0; if (window(c.wall, x, x + UPPER_CORNER) || !put('wallCorner', c.wall, x, UPPER_CORNER, (i) => { i.z = z; })) continue;
     for (const s of own) if (s[0] < x + UPPER_CORNER && s[1] > x) { if (right) s[1] = x; else s[0] = x + UPPER_CORNER; }
     const e = right ? nb.find((s) => s[0] < BASE_D + FILL + 5) : nb.find((s) => s[1] > W - BASE_D - FILL - 5); if (e) { if (right) e[0] = reach; else e[1] = W - reach; }

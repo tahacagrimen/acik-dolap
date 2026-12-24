@@ -1,141 +1,129 @@
-import { Line, OrbitControls, OrthographicCamera, PerspectiveCamera } from '@react-three/drei';
-import { Canvas, useThree, useFrame } from '@react-three/fiber';
-import { Fragment, useEffect, useMemo, useRef, type ComponentRef, type ReactNode } from 'react';
-import { PLINTH_BACK, cabinetOf, finish, itemFrame, itemProblems, labels, plinthRuns, snap, wallBox, wallLength, worktops, type Box, type Item, type Project, type Room, type Wall } from '@acik-dolap/planner';
-import { DoubleSide, Matrix4, Vector3, type BufferGeometry, type ColorRepresentation } from 'three';
-import { useStore } from '../store.ts';
-import { Boxes, cabinetGeo, woodTexture } from './geometry.ts';
-import { pick, pickFloor, view } from './pick.ts';
+import { CameraControls, Environment, Lightformer, Line } from '@react-three/drei';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { PLINTH_BACK, at, block, bounds, cabinetOf, columnBlock, finish, floorOf, itemFrame, itemProblems, lights, line, outline, next, paintOf, plinthRuns, wallLength, walls, worktops, type Block, type Item, type Opening, type Project, type Room, type Vec2, type Vec3, type Wall } from '@acik-dolap/planner';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { DoubleSide, Matrix4, NeutralToneMapping, Raycaster, Shape, Vector2, Vector3, type BufferGeometry, type Camera, type ColorRepresentation, type Group } from 'three';
+import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
+import { grab, justDragged } from '../drag.ts';
+import { measures } from '../measure.ts';
+import { useShown, useStore } from '../store.ts';
+import { follow, insets, view } from '../view.ts';
+import { Boxes, cabinetGeo, floorTexture, woodTexture } from './geometry.ts';
 
-const noRay = () => null;
-function Mat({ id, ghost }: { id: string; ghost?: boolean }) { const f = finish(id); return <meshStandardMaterial key={`${id}${!!ghost}`} color={f.color} map={f.wood ? woodTexture() : null} roughness={0.62} {...(ghost ? { transparent: true, opacity: 0.16, depthWrite: false } : {})} />; }
+RectAreaLightUniformsLib.init();
+const noRay = () => null, UTIL = { water: '#2b7de0', drain: '#5d6470', power: '#c98a00', gas: '#c4281c' } as const, THICK = 100;
+/** Odadaki nokta (mm) ile sahnedeki nokta (m) arasında geçiş. Başlangıç, proje açılınca belirlenir; duvar çekilirken sahne kaymaz. */
+interface Origin { x: number; y: number }
+const toWorld = (o: Origin, [x, y, z]: Vec3, v = new Vector3()) => v.set((x - o.x) / 1000, z / 1000, (o.y - y) / 1000), toRoom = (o: Origin, v: Vector3): Vec3 => [v.x * 1000 + o.x, o.y - v.z * 1000, v.y * 1000];
+
+function Mat({ id, ghost }: { id: string; ghost?: boolean }) { const f = finish(id); return <meshStandardMaterial key={`${id}${!!ghost}`} color={f.color} map={f.wood ? woodTexture() : null} roughness={0.55} {...(ghost ? { transparent: true, opacity: 0.14, depthWrite: false } : {})} />; }
 function Lines({ g, c, o = 1 }: { g: BufferGeometry; c: ColorRepresentation; o?: number }) { return <lineSegments geometry={g} raycast={noRay}><lineBasicMaterial color={c} transparent opacity={o} /></lineSegments>; }
+const press = (key: string, o: Origin) => (e: { stopPropagation: () => void; nativeEvent: PointerEvent; point: Vector3 }) => { if (e.nativeEvent.button !== 0) return; e.stopPropagation(); grab(e.nativeEvent, { key, hit: toRoom(o, e.point) }); if (e.nativeEvent.pointerType !== 'touch') useStore.getState().set({ sel: key }); };
+const tap = (key: string) => (e: { stopPropagation: () => void; delta: number }) => { e.stopPropagation(); if (e.delta < 6 && !justDragged()) useStore.getState().set({ sel: key }); };
+const over = { onPointerOver: (e: { stopPropagation: () => void }) => { e.stopPropagation(); document.body.style.cursor = 'grab'; }, onPointerOut: () => { document.body.style.cursor = ''; } };
 
-function Cabinet({ item, project, bad, selected, ghost, onDown }: { item: Item; project: Project; bad: boolean; selected: boolean; ghost?: boolean; onDown?: (e: PointerEvent, i: Item) => void }) {
-  const open = useStore((s) => s.open), c = cabinetOf(project, item.spec), g = cabinetGeo(c), m = useMemo(() => { const f = itemFrame(project.room, item); return new Matrix4().set(...f, 0, 0, 0, 1); }, [project.room, item]);
-  const line = bad ? '#c4281c' : selected ? '#1f3fd8' : '#2a2f37', o = selected || bad ? 1 : 0.28;
+const Cabinet = memo(function Cabinet({ item, style, pts, bad, selected, open, origin }: { item: Item; style: Project['style']; pts: Vec2[]; bad: boolean; selected: boolean; open: boolean; origin: Origin }) {
+  const c = cabinetOf({ style }, item.spec), g = cabinetGeo(c), m = useMemo(() => new Matrix4().set(...itemFrame({ pts }, item), 0, 0, 0, 1), [pts, item]), line = bad ? '#c4281c' : selected ? '#1f3fd8' : '#20252d', o = selected || bad ? 1 : 0.22;
   return (
-    <group matrixAutoUpdate={false} matrix={m} onPointerDown={(e) => { if (e.nativeEvent.button !== 0 || !onDown) return; e.stopPropagation(); onDown(e.nativeEvent, item); }} onPointerOver={(e) => { e.stopPropagation(); document.body.style.cursor = 'grab'; }} onPointerOut={() => { document.body.style.cursor = ''; }}>
-      <mesh geometry={g.body} castShadow receiveShadow><Mat id={project.style.carcass} {...(ghost ? { ghost } : {})} /></mesh><Lines g={g.bodyLines} c={line} o={o} />
-      <mesh geometry={g.front} castShadow={!open} receiveShadow><Mat id={project.style.front} ghost={open || !!ghost} /></mesh><Lines g={g.frontLines} c={line} o={open ? 0.35 : o} />
-      <mesh geometry={g.cover} castShadow receiveShadow><Mat id={project.style.front} {...(ghost ? { ghost } : {})} /></mesh><Lines g={g.coverLines} c={line} o={o} />
-      <mesh geometry={g.light} castShadow receiveShadow><meshStandardMaterial key={String(!!ghost)} color="#dfe2e5" roughness={0.4} metalness={0.1} {...(ghost ? { transparent: true, opacity: 0.3, depthWrite: false } : {})} /></mesh><Lines g={g.lightLines} c={line} o={o} />
-      {!open && <mesh geometry={g.metal} castShadow><meshStandardMaterial color="#b4bac0" roughness={0.35} metalness={0.15} /></mesh>}
-      <mesh geometry={g.dark} castShadow><meshStandardMaterial color="#1c1f24" roughness={0.35} /></mesh>
+    <group matrixAutoUpdate={false} matrix={m} onPointerDown={press(item.id, origin)} onClick={tap(item.id)} onDoubleClick={(e) => { e.stopPropagation(); useStore.getState().set({ panel: true }); }} {...over}>
+      <mesh geometry={g.body} castShadow receiveShadow><Mat id={style.carcass} /></mesh><Lines g={g.bodyLines} c={line} o={o} />
+      <mesh geometry={g.front} castShadow={!open} receiveShadow><Mat id={style.front} ghost={open} /></mesh><Lines g={g.frontLines} c={line} o={open ? 0.35 : o} />
+      <mesh geometry={g.cover} castShadow receiveShadow><Mat id={style.front} /></mesh><Lines g={g.coverLines} c={line} o={o} />
+      <mesh geometry={g.light} castShadow receiveShadow><meshStandardMaterial color="#dfe2e5" roughness={0.35} metalness={0.25} /></mesh><Lines g={g.lightLines} c={line} o={o} />
+      {!open && <mesh geometry={g.metal} castShadow><meshStandardMaterial color="#b4bac0" roughness={0.28} metalness={0.7} /></mesh>}
+      <mesh geometry={g.dark} castShadow><meshStandardMaterial color="#1c1f24" roughness={0.3} /></mesh>
     </group>
   );
+});
+/** Tabanı çokgen olan cisimler tek çizimde */
+function Solids({ list, u, children, lines, shadow = true }: { list: Block[]; u?: Vec2[]; children: ReactNode; lines?: boolean; shadow?: boolean }) {
+  const key = JSON.stringify([list.map((b) => [b.p, b.z0, b.z1]), u]), g = useMemo(() => { const b = new Boxes(); list.forEach((q, i) => b.prism(q.p, q.z0, q.z1, u?.[i])); return { m: b.build(), l: b.lines() }; }, [key]); if (!list.length) return null;
+  return <><mesh geometry={g.m} castShadow={shadow} receiveShadow raycast={noRay}>{children}</mesh>{lines && <Lines g={g.l} c="#20252d" o={0.25} />}</>;
 }
-function BoxMesh({ boxes, children, lines }: { boxes: Box[]; children: ReactNode; lines?: boolean }) {
-  const k = JSON.stringify(boxes), g = useMemo(() => { const b = new Boxes(); for (const q of boxes) b.box(q.min, q.max); return { m: b.build(), l: b.lines() }; }, [k]);
-  return <><mesh geometry={g.m} castShadow receiveShadow raycast={noRay}>{children}</mesh>{lines && <Lines g={g.l} c="#2a2f37" o={0.3} />}</>;
-}
-/** Duvarlar yalnız oda içinden görünür; kameraya yakın olanlar kendiliğinden kaybolur */
-function Walls({ r }: { r: Room }) {
-  const g = useMemo(() => ([0, 1, 2, 3] as Wall[]).map((w) => {
-    const L = wallLength(r, w), holes = r.openings.filter((o) => o.wall === w), xs = [...new Set([0, L, ...holes.flatMap((o) => [o.x, o.x + o.w])])].filter((v) => v >= 0 && v <= L).sort((a, b) => a - b), b = new Boxes();
-    const pt = (x: number, z: number): [number, number, number] => { const q = wallBox(r, w, x, x, 0, 0, z, z); return q.min; }, inn = ([[0, -1, 0], [-1, 0, 0], [0, 1, 0], [1, 0, 0]] as const)[w];
-    const quad = (x0: number, x1: number, z0: number, z1: number) => { if (x1 - x0 < 1 || z1 - z0 < 1) return; for (const v of [pt(x0, z0), pt(x1, z0), pt(x1, z1), pt(x0, z0), pt(x1, z1), pt(x0, z1)]) { b.pos.push(...v); b.nrm.push(...inn); b.uv.push(0, 0); } };
-    for (let i = 0; i < xs.length - 1; i++) { const a = xs[i]!, c = xs[i + 1]!, h = holes.filter((o) => o.x < c - 0.5 && o.x + o.w > a + 0.5).sort((p, q) => p.sill - q.sill); let z = 0; for (const o of h) { quad(a, c, z, o.sill); z = Math.max(z, o.sill + o.h); } quad(a, c, z, r.h); }
-    return b.build();
-  }), [r]);
-  return <>{g.map((q, i) => <mesh key={i} geometry={q} receiveShadow raycast={noRay}><meshStandardMaterial color="#f5f4f0" roughness={0.95} /></mesh>)}</>;
-}
-const U_COLOR = { water: '#2b7de0', drain: '#5d6470', power: '#c98a00', gas: '#c4281c' } as const;
-function RoomShell({ r }: { r: Room }) {
-  const frames = r.openings.flatMap((o) => { const f = 45, d = 30, b = (x0: number, x1: number, z0: number, z1: number) => wallBox(r, o.wall, x0, x1, -d, d, z0, z1); return [b(o.x, o.x + f, o.sill, o.sill + o.h), b(o.x + o.w - f, o.x + o.w, o.sill, o.sill + o.h), b(o.x, o.x + o.w, o.sill + o.h - f, o.sill + o.h), ...(o.kind === 'window' ? [b(o.x, o.x + o.w, o.sill, o.sill + f), b(o.x + o.w / 2 - 20, o.x + o.w / 2 + 20, o.sill, o.sill + o.h)] : [])]; });
-  const pane = (kind: 'door' | 'window') => r.openings.filter((o) => o.kind === kind).map((o) => wallBox(r, o.wall, o.x + 45, o.x + o.w - 45, -20, -6, o.sill, o.sill + o.h - 45)), glass = pane('window'), leaf = pane('door'), knobs = r.openings.filter((o) => o.kind === 'door').map((o) => wallBox(r, o.wall, o.x + 95, o.x + 215, -6, 40, 1010, 1032)), grid = useMemo(() => { const b = new Boxes(); for (let x = 600; x < r.w; x += 600) b.edge.push(x, 0, 1, x, r.d, 1); for (let y = 600; y < r.d; y += 600) b.edge.push(0, y, 1, r.w, y, 1); return b.lines(); }, [r.w, r.d]);
+/** Kapı ya da pencere: kasa, cam ya da kanat, kulp. Kasa duvar kalınlığı boyunca sürer. */
+function Hole({ r, o, origin, on }: { r: Room; o: Opening; origin: Origin; on: boolean }) {
+  const f = o.kind === 'window' ? 50 : 60, b = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => block(r, o.wall, o.x + x0, o.x + x1, y0, y1, o.sill + z0, o.sill + z1), T = THICK, w = o.w, h = o.h, frame = [b(0, f, -T, 14, 0, h), b(w - f, w, -T, 14, 0, h), b(f, w - f, -T, 14, h - f, h), ...(o.kind === 'window' ? [b(f, w - f, -T, 14, 0, f), ...(w > 700 ? [b(w / 2 - 25, w / 2 + 25, -70, -20, f, h - f)] : [])] : [])];
+  const pane = b(f, w - f, -52, -46, o.kind === 'window' ? f : 0, h - f), half = w / 2, leaf = o.kind === 'window' || o.leaf === 'none' ? [] : o.leaf === 'slide' ? [b(f, half + 30, -44, -8, 4, h - f), b(half - 30, w - f, -88, -52, 4, h - f)] : o.leaf === 'double' ? [b(f, half - 2, -44, -4, 4, h - f), b(half + 2, w - f, -44, -4, 4, h - f)] : [b(f, w - f, -44, -4, 4, h - f)];
+  const right = o.hinge === 'right', knob = !leaf.length || o.leaf === 'slide' ? [] : o.leaf === 'double' ? [b(half - 160, half - 40, -4, 44, 1010, 1030), b(half + 40, half + 160, -4, 44, 1010, 1030)] : [right ? b(f + 40, f + 170, -4, 44, 1010, 1030) : b(w - f - 170, w - f - 40, -4, 44, 1010, 1030)], area = useMemo(() => new Boxes().prism(block(r, o.wall, o.x, o.x + w, -T, 20, 0, 1).p, o.sill, o.sill + h), [r.pts, o]), hit = useMemo(() => ({ m: area.build(), l: area.lines() }), [area]);
   return (
-    <>
-      <mesh position={[r.w / 2, r.d / 2, 0]} receiveShadow raycast={noRay}><planeGeometry args={[r.w, r.d]} /><meshStandardMaterial color="#d8d3c8" roughness={0.9} /></mesh>
-      <Lines g={grid} c="#8d8778" o={0.28} /><Walls r={r} />
-      {frames.length > 0 && <BoxMesh boxes={frames} lines><meshStandardMaterial color="#ffffff" roughness={0.6} /></BoxMesh>}
-      {glass.length > 0 && <BoxMesh boxes={glass}><meshStandardMaterial color="#c5dcec" roughness={0.1} transparent opacity={0.45} side={DoubleSide} /></BoxMesh>}
-      {leaf.length > 0 && <><BoxMesh boxes={leaf}><meshStandardMaterial color="#efece3" roughness={0.7} /></BoxMesh><BoxMesh boxes={knobs}><meshStandardMaterial color="#b4bac0" metalness={0.15} roughness={0.35} /></BoxMesh></>}
-      {r.columns.map((c) => <BoxMesh key={c.id} lines boxes={[{ min: [c.x, c.y, 0], max: [c.x + c.w, c.y + c.d, r.h] }]}><meshStandardMaterial color="#e2dfd8" roughness={0.95} /></BoxMesh>)}
-      {r.utilities.map((u) => <BoxMesh key={u.id} boxes={[wallBox(r, u.wall, u.x - 35, u.x + 35, 0, 16, u.z - 35, u.z + 35)]}><meshStandardMaterial color={U_COLOR[u.kind]} roughness={0.5} /></BoxMesh>)}
-    </>
+    <group onPointerDown={press(o.id, origin)} onClick={tap(o.id)} {...over}><mesh geometry={hit.m}><meshBasicMaterial transparent opacity={on ? 0.1 : 0} color="#1f3fd8" depthWrite={false} /></mesh>{on && <Lines g={hit.l} c="#1f3fd8" />}
+      <Solids list={frame} lines><meshStandardMaterial color="#fbfaf7" roughness={0.55} /></Solids>{o.kind === 'window' && <Solids list={[pane]} shadow={false}><meshStandardMaterial color="#bfdcf0" roughness={0.05} transparent opacity={0.35} side={DoubleSide} /></Solids>}
+      <Solids list={leaf} lines><meshStandardMaterial color="#f0ece2" roughness={0.6} /></Solids><Solids list={knob}><meshStandardMaterial color="#9ea5ac" metalness={0.7} roughness={0.3} /></Solids></group>
   );
 }
-function Extras({ p }: { p: Project }) {
-  const r = p.room, { leg, t } = p.style, box = (w: Wall, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => wallBox(r, w, x0, x1, y0, y1, z0, z1), tops = worktops(p);
-  const slabs = tops.map((q) => box(q.wall, q.x0, q.x1, q.y0, q.y1, q.z, q.z + q.t)), base = plinthRuns(p).map((q) => box(q.wall, q.x0, q.x1, q.off + q.D - PLINTH_BACK - t, q.off + q.D - PLINTH_BACK, 0, leg - 3));
+/** Duvarlar yalnız oda içinden görünür: kamera arkasına geçince gizlenir, yerde ince bir iz kalır */
+function Walls({ r, paint, origin, sel }: { r: Room; paint: string; origin: Origin; sel: string | undefined }) {
+  const groups = useRef<(Group | null)[]>([]), v = useMemo(() => new Vector3(), []);
+  const geo = useMemo(() => {
+    const out = outline(r, THICK); return walls(r).map((w) => {
+      const l = line(r, w), L = l.L, n = next(r, w), holes = r.openings.filter((o) => o.wall === w), xs = [...new Set([0, L, ...holes.flatMap((o) => [o.x, o.x + o.w])])].filter((q) => q >= 0 && q <= L).sort((a, b) => a - b), face = new Boxes(), cap = new Boxes(), pt = (x: number, y: number, z: number): Vec3 => { const q = at(r, w, x, y); return [q[0], q[1], z]; }, inn: Vec3 = [l.n[0], l.n[1], 0], u: Vec3 = [l.u[0], l.u[1], 0], neg = (q: Vec3): Vec3 => [-q[0], -q[1], -q[2]];
+      const quad = (x0: number, x1: number, z0: number, z1: number) => { if (x1 - x0 > 0.5 && z1 - z0 > 0.5) { face.face(pt(x0, 0, z0), pt(x1, 0, z0), pt(x1, 0, z1), pt(x0, 0, z1), inn); } };
+      for (let i = 0; i < xs.length - 1; i++) { const a = xs[i]!, c = xs[i + 1]!, h = holes.filter((o) => o.x < c - 0.5 && o.x + o.w > a + 0.5).sort((p, q) => p.sill - q.sill); let z = 0; for (const o of h) { quad(a, c, z, o.sill); z = Math.max(z, o.sill + o.h); } quad(a, c, z, r.h); }
+      for (const o of holes) { const x0 = o.x, x1 = o.x + o.w, z0 = o.sill, z1 = o.sill + o.h, T = -THICK; face.face(pt(x0, T, z0), pt(x0, 0, z0), pt(x0, 0, z1), pt(x0, T, z1), u).face(pt(x1, 0, z0), pt(x1, T, z0), pt(x1, T, z1), pt(x1, 0, z1), neg(u)).face(pt(x0, T, z1), pt(x0, 0, z1), pt(x1, 0, z1), pt(x1, T, z1), [0, 0, -1]); if (z0 > 1) face.face(pt(x0, 0, z0), pt(x0, T, z0), pt(x1, T, z0), pt(x1, 0, z0), [0, 0, 1]); }
+      const P = [r.pts[w]!, r.pts[n]!, out[n]!, out[w]!], q = (k: number, z: number): Vec3 => [P[k]![0], P[k]![1], z]; cap.face(q(0, r.h), q(1, r.h), q(2, r.h), q(3, r.h), [0, 0, 1]).face(q(0, 0), q(3, 0), q(3, r.h), q(0, r.h), neg(u)).face(q(1, 0), q(2, 0), q(2, r.h), q(1, r.h), u); const curb = new Boxes().prism(P, -2, 24); return { face: face.build(), cap: cap.build(), curb: curb.build() };
+    });
+  }, [r]);
+  useFrame(({ camera }) => { const [X, Y] = toRoom(origin, v.copy(camera.position)); for (const w of walls(r)) { const g = groups.current[w]; if (!g) continue; const l = line(r, w); g.visible = (X - l.o[0]) * l.n[0] + (Y - l.o[1]) * l.n[1] > -THICK; } });
+  return <>{geo.map((g, w) => <group key={w}><mesh geometry={g.curb} raycast={noRay}><meshStandardMaterial color="#454c57" roughness={1} side={DoubleSide} /></mesh><group ref={(e) => { groups.current[w] = e; }}><mesh geometry={g.face} receiveShadow raycast={noRay}><meshStandardMaterial color={paint} roughness={0.95} side={DoubleSide} /></mesh><mesh geometry={g.cap} raycast={noRay}><meshStandardMaterial color="#454c57" roughness={1} side={DoubleSide} /></mesh>
+    {r.openings.filter((o) => o.wall === w).map((o) => <Hole key={o.id} r={r} o={o} origin={origin} on={sel === o.id} />)}{r.utilities.filter((q) => q.wall === w).map((q) => <group key={q.id} onPointerDown={press(q.id, origin)} onClick={tap(q.id)} {...over}><Knob r={r} w={w} x={q.x} z={q.z} c={UTIL[q.kind]} on={sel === q.id} /></group>)}</group></group>)}</>;
+}
+function Knob({ r, w, x, z, c, on }: { r: Room; w: Wall; x: number; z: number; c: string; on: boolean }) { const [X, Y] = at(r, w, x, 0), l = line(r, w), a = Math.atan2(l.n[1], l.n[0]) - Math.PI / 2; return <mesh position={[X + l.n[0] * 9, Y + l.n[1] * 9, z]} rotation={[0, 0, a]}><cylinderGeometry args={[on ? 52 : 42, on ? 52 : 42, 18, 28]} /><meshStandardMaterial color={c} roughness={0.45} {...(on ? { emissive: c, emissiveIntensity: 0.5 } : {})} /></mesh>; }
+function Floor({ r, id }: { r: Room; id: string }) { const f = floorOf(id), shape = useMemo(() => new Shape(r.pts.map(([x, y]) => new Vector2(x, y))), [r.pts]); return <mesh receiveShadow raycast={noRay}><shapeGeometry args={[shape]} /><meshStandardMaterial key={id} map={floorTexture(f.id, f.kind, f.color, f.joint)} roughness={f.kind === 'karo' ? 0.45 : 0.75} /></mesh>; }
+function Extras({ p, evening, origin }: { p: Project; evening: boolean; origin: Origin }) {
+  const r = p.room, { leg, t } = p.style, tops = worktops(p), box = (w: Wall, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => block(r, w, x0, x1, y0, y1, z0, z1), led = lights(p);
+  const slabs = tops.map((q): Block => ({ ...box(q.wall, q.x0, q.x1, q.y0, q.y1, q.z, q.z + q.t), p: [at(r, q.wall, q.x0, q.y0), at(r, q.wall, q.x1, q.y0), at(r, q.wall, q.f1, q.y1), at(r, q.wall, q.f0, q.y1)] })), base = plinthRuns(p).map((q) => { const y = (q.off ?? 0) + q.D - PLINTH_BACK; return box(q.wall, q.f0, q.f1, y - t, y, 0, leg - 3); });
   const cuts = tops.flatMap((q) => q.cuts.map((c) => ({ ...c, wall: q.wall, cx: q.x0 + c.x, y: q.y1 - 600, z: q.z + q.t }))), sinks = cuts.filter((c) => c.kind === 'sink'), hobs = cuts.filter((c) => c.kind === 'hob');
   const bowls = sinks.map((c) => { const w = Math.min(520, c.W - 100) / 2; return box(c.wall, c.cx - w, c.cx + w, c.y + 130, c.y + 530, c.z, c.z + 3); }), taps = sinks.flatMap((c) => [box(c.wall, c.cx - 14, c.cx + 14, c.y + 70, c.y + 98, c.z, c.z + 260), box(c.wall, c.cx - 11, c.cx + 11, c.y + 80, c.y + 260, c.z + 238, c.z + 260), box(c.wall, c.cx - 11, c.cx + 11, c.y + 238, c.y + 260, c.z + 200, c.z + 240)]);
   const glass = hobs.map((c) => box(c.wall, c.cx - Math.min(290, c.W / 2 - 20), c.cx + Math.min(290, c.W / 2 - 20), c.y + 60, c.y + 550, c.z, c.z + 6)), zones = hobs.flatMap((c) => [[-140, 170, 95], [140, 170, 75], [-140, 420, 75], [140, 420, 95]].map(([x, y, q]) => box(c.wall, c.cx + x! - q!, c.cx + x! + q!, c.y + y! - q!, c.y + y! + q!, c.z + 6, c.z + 7)));
-  return <>{slabs.length > 0 && <BoxMesh boxes={slabs} lines><Mat id={p.style.worktop} /></BoxMesh>}{base.length > 0 && <BoxMesh boxes={base}><Mat id={p.style.front} /></BoxMesh>}{bowls.length > 0 && <BoxMesh boxes={bowls} lines><meshStandardMaterial color="#8b9198" metalness={0.15} roughness={0.35} /></BoxMesh>}{taps.length > 0 && <BoxMesh boxes={taps}><meshStandardMaterial color="#c3c8cd" metalness={0.15} roughness={0.3} /></BoxMesh>}{glass.length > 0 && <><BoxMesh boxes={glass}><meshStandardMaterial color="#1c1f24" roughness={0.25} /></BoxMesh><BoxMesh boxes={zones}><meshStandardMaterial color="#3a3f47" roughness={0.4} /></BoxMesh></>}</>;
+  return <><Solids list={slabs} u={tops.map((q) => line(r, q.wall).u)} lines><Mat id={p.style.worktop} /></Solids><Solids list={base}><Mat id={p.style.front} /></Solids><Solids list={bowls} lines><meshStandardMaterial color="#8b9198" metalness={0.6} roughness={0.3} /></Solids><Solids list={taps}><meshStandardMaterial color="#c3c8cd" metalness={0.8} roughness={0.22} /></Solids><Solids list={glass}><meshStandardMaterial color="#15181c" roughness={0.12} /></Solids><Solids list={zones}><meshStandardMaterial color="#3a3f47" roughness={0.4} /></Solids>
+    <Solids list={led.map((q) => box(q.wall, q.x0, q.x1, q.y - p.style.tFront, q.y, q.z - p.style.light, q.z))} lines><Mat id={p.style.front} /></Solids>
+    <Solids list={led.map((q) => box(q.wall, q.x0 + 20, q.x1 - 20, q.y - 52, q.y - 34, q.z - 8, q.z - 1))} shadow={false}><meshStandardMaterial color="#fff6df" emissive="#ffdf9e" emissiveIntensity={evening ? 3.2 : 0.9} /></Solids>
+    {led.slice(0, 8).map((q) => { const [x, y] = at(r, q.wall, (q.x0 + q.x1) / 2, q.y - 60), l = line(r, q.wall); return <rectAreaLight key={q.part.key} color="#ffd9a0" intensity={evening ? 26 : 3} width={(q.x1 - q.x0) / 1000} height={0.05} position={[x, y, q.z - 10]} rotation={[0, 0, Math.atan2(l.u[1], l.u[0])]} />; })}{void origin}</>;
 }
-/** Seçili dolabın duvarındaki ölçü zinciri: dolap genişlikleri ve kalan boşluklar */
-function chain(p: Project, item: Item) {
-  const row = p.items.filter((i) => i.wall === item.wall && (i.off ?? -1) === (item.off ?? -1) && (i.spec.mount === 'wall') === (item.spec.mount === 'wall')).sort((a, b) => a.x - b.x), L = wallLength(p.room, item.wall), cuts = [...new Set([0, ...row.flatMap((i) => [i.x, i.x + i.spec.W]), L].map((v) => Math.round(v)))].sort((a, b) => a - b), up = item.spec.mount === 'wall', z = up ? item.z + item.spec.H + 130 : 6, y = up ? 20 : (item.off ?? 0) + item.spec.D + 260;
-  const at = (x: number, dy = 0) => wallBox(p.room, item.wall, x, x, y + dy, y + dy, z, z).min;
-  return { row, L, cuts, up, z, at };
-}
-function Dimensions({ p, item }: { p: Project; item: Item }) {
-  const { L, cuts, up, z, at } = chain(p, item);
-  return (
-    <>
-      <Line points={[at(0), at(L)]} color="#1f3fd8" lineWidth={1.5} raycast={noRay} />
-      {cuts.map((x) => <Line key={x} points={up ? [[...at(x).slice(0, 2), z - 35] as [number, number, number], [...at(x).slice(0, 2), z + 35] as [number, number, number]] : [at(x, -45), at(x, 45)]} color="#1f3fd8" lineWidth={1.5} raycast={noRay} />)}
-    </>
-  );
-}
-function Rig({ r, plan }: { r: Room; plan: boolean }) {
-  const { camera, gl, size, scene } = useThree(); view.camera = camera; view.canvas = gl.domElement;
-  view.photo = () => { gl.render(scene, camera); return new Promise((done) => gl.domElement.toBlob(done, 'image/png')); };
-  const a = size.width / size.height, W = r.w / 1000, D = r.d / 1000, dist = Math.max((W * 0.62) / Math.min(1.25, a), 2.1) + D * 0.9;
-  return plan ? <OrthographicCamera key={`plan${r.w}${r.d}`} makeDefault position={[0, 20, 0]} zoom={Math.min(size.width / (W + 0.9), size.height / (D + 0.9))} near={0.1} far={60} /> : <PerspectiveCamera key={`uc${r.w}${r.d}${a < 0.9}`} makeDefault fov={42} near={0.05} far={80} position={[-W * 0.32, 2.35, dist]} />;
-}
-function useShown() {
-  const { project: p, selected, preview, plan, set } = useStore(), items = preview ? [...p.items.filter((i) => i.id !== preview.id), preview] : p.items, shown: Project = preview ? { ...p, items } : p;
-  return { p, preview, plan, set, items, shown, sel: items.find((i) => i.id === (preview?.id ?? selected)) };
-}
-/** Etiketler sahnenin üstünde düz HTML olarak durur; Follow her karede yerlerini günceller. */
-function Tags() {
-  const { p, plan, items, shown, sel } = useShown(), names = labels(shown), out: { k: string; at: readonly number[]; c: string; t: string | number }[] = [];
-  if (sel) { const { row, cuts, at } = chain(shown, sel); cuts.slice(1).forEach((x, i) => { const a = cuts[i]!; if (x - a >= 15) out.push({ k: `${a}-${x}`, at: at((a + x) / 2), t: x - a, c: `olcu ${Math.abs(sel.x - a) < 1 ? 'secili' : row.some((q) => Math.abs(q.x - a) < 1) ? '' : 'bosluk'}` }); }); }
-  // üstten bakışta duvarın dışında, yerdeki dolapların genişlikleri
-  if (plan && !sel) for (const w of [0, 1, 2, 3] as Wall[]) { const low = items.filter((i) => i.wall === w && i.off === undefined && i.spec.mount !== 'wall'), L = wallLength(p.room, w), cuts = low.length ? [...new Set([0, L, ...low.flatMap((i) => [i.x, i.x + i.spec.W])].map(Math.round))].sort((a, b) => a - b) : []; cuts.slice(1).forEach((x, k) => { const a = cuts[k]!; if (x - a >= 150) out.push({ k: `d${w}${a}`, at: wallBox(p.room, w, (a + x) / 2, (a + x) / 2, -170, -170, 0, 0).min, t: x - a, c: 'olcu sade' }); }); }
-  for (const i of plan ? items.filter((k) => k.spec.W >= 120 || k.id === sel?.id) : sel ? [sel] : []) { const c = i.x + i.spec.W / 2, y = i.spec.mount === 'wall' ? 130 : (i.off ?? 0) + i.spec.D * (i.spec.mount === 'tall' ? 0.5 : 0.8), q = wallBox(p.room, i.wall, c, c, y, y, 0, 0).min; out.push({ k: i.id, at: [q[0], q[1], i.z + i.spec.H + (i.spec.mount === 'base' ? 60 : 20)], t: names.get(i.id) ?? '', c: `etiket ${i.id === sel?.id ? 'secili' : i.spec.mount === 'wall' ? 'asili' : ''}` }); }
-  return <div className="etiketler" ref={(e) => { view.tags = e ?? undefined; }}>{out.map((q) => <span key={q.k} className={q.c} data-at={q.at.join(' ')}>{q.t}</span>)}</div>;
-}
-const point = new Vector3();
-function Follow({ r }: { r: Room }) {
-  useFrame(({ camera, size }) => {
-    for (const e of view.tags?.children ?? []) {
-      const [x = 0, y = 0, z = 0] = (e as HTMLElement).dataset.at!.split(' ').map(Number), v = point.set((x - r.w / 2) / 1000, z / 1000, (r.d / 2 - y) / 1000).project(camera), st = (e as HTMLElement).style;
-      st.visibility = v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 ? 'visible' : 'hidden'; st.transform = `translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px) translate(-50%, -50%)`;
-    }
+/** Plana geçip dönünce kamera kaldığı yerde olsun */
+let kept: { id: string; from: Vec3; to: Vec3 } | undefined;
+/** Kameranın baktığı yer. Panellerin örttüğü alan düşülür, oda boş alanın ortasında kalır. */
+function Rig({ origin, id }: { origin: Origin; id: string }) {
+  const ctl = useRef<ComponentRef<typeof CameraControls>>(null), { camera, gl, size, scene, invalidate } = useThree(), room = () => useStore.getState().project.room, drawer = useStore((s) => s.drawer), panel = useStore((s) => s.panel && !!s.sel);
+  const home = (smooth: boolean) => {
+    const c = ctl.current; if (!c) return; const p = useStore.getState().project, b = bounds(p.room), m = insets(), W = size.width - m.l - m.r, H = size.height - m.t - m.b, load = new Map<Wall, number>(); for (const i of p.items) if (i.off === undefined) load.set(i.wall, (load.get(i.wall) ?? 0) + i.spec.W); const main = [...load].sort((x, y) => y[1] - x[1])[0]?.[0] ?? 0, n = line(p.room, main).n, side = [...load].filter(([w]) => w !== main).reduce((s, [w, v]) => { const k = line(p.room, w).n; return s + (k[0] * n[1] - k[1] * n[0]) * v; }, 0), a = Math.atan2(n[1], n[0]) + (side > 0 ? -1 : 1) * 0.5, R = Math.hypot(b.w, b.d, p.room.h * 0.7) / 2000, half = Math.tan((38 * Math.PI) / 360) * Math.min(1, W / Math.max(1, H)) * (H / size.height), d = (R * (W < 500 ? 1.1 : 1.02)) / half + 0.2, e = 0.52;
+    const t = toWorld(origin, [b.cx, b.cy, p.room.h * 0.36]); void c.setLookAt(t.x + Math.cos(a) * Math.cos(e) * d, t.y + Math.sin(e) * d, t.z - Math.sin(a) * Math.cos(e) * d, t.x, t.y, t.z, smooth);
+  };
+  const look = (w: Wall) => { const c = ctl.current, r = room(); if (!c || w >= r.pts.length) return; const L = wallLength(r, w), m = insets(), W = size.width - m.l - m.r, H = size.height - m.t - m.b, v = Math.tan((38 * Math.PI) / 360) * (H / size.height), d = Math.max((L / 2000 + 0.25) / (v * (W / H)), (r.h / 2000 + 0.15) / v) + 0.35, t = toWorld(origin, [...at(r, w, L / 2, 300), r.h * 0.47]), l = line(r, w); void c.setLookAt(t.x + l.n[0] * d, t.y + 0.25, t.z - l.n[1] * d, t.x, t.y, t.z, true); };
+  useLayoutEffect(() => {
+    const ray = new Raycaster(), el = gl.domElement, now = { flat: false, el, lock: (on: boolean) => { if (ctl.current) ctl.current.enabled = !on; }, fit: () => home(true), look, zoom: (f: number) => void ctl.current?.dolly(ctl.current.distance * (1 - 1 / f), true), reach: () => 60,
+      project: (v: Vec3): [number, number] | undefined => { const q = toWorld(origin, v).project(camera); return q.z < 1 ? [((q.x + 1) / 2) * size.width, ((1 - q.y) / 2) * size.height] : undefined; },
+      ray: (cx: number, cy: number) => { const b = el.getBoundingClientRect(); if (cx < b.left || cx > b.right || cy < b.top || cy > b.bottom) return undefined; ray.setFromCamera(new Vector2(((cx - b.left) / b.width) * 2 - 1, 1 - ((cy - b.top) / b.height) * 2), camera as Camera); const d = ray.ray.direction; return { O: toRoom(origin, ray.ray.origin), V: [d.x, -d.z, d.y] as Vec3 }; } };
+    view.now = now; view.photo = () => { gl.render(scene, camera); return new Promise((done) => gl.domElement.toBlob(done, 'image/png')); }; follow(); return () => { if (view.now === now) view.now = undefined; view.photo = undefined; };
   });
-  return null;
+  useLayoutEffect(() => {
+    const k = kept, back = () => { if (k?.id !== id) return home(false); const a = toWorld(origin, k.from), b = toWorld(origin, k.to); void ctl.current?.setLookAt(a.x, a.y, a.z, b.x, b.y, b.z, false); }; back(); const t = setTimeout(back, 40);
+    return () => { clearTimeout(t); const c = ctl.current; if (c) kept = { id, from: toRoom(origin, c.getPosition(new Vector3())), to: toRoom(origin, c.getTarget(new Vector3())) }; };
+  }, [id, origin]);
+  // açık paneller kadar kaydırılmış bakış
+  useEffect(() => { const t = setTimeout(() => { const m = insets(), c = camera as { setViewOffset?: (...a: number[]) => void }; c.setViewOffset?.(size.width, size.height, (m.r - m.l) / 2, (m.b - m.t) / 2, size.width, size.height); invalidate(); }, 30); return () => clearTimeout(t); }, [size, camera, drawer, panel]);
+  useFrame(() => follow());
+  return <CameraControls ref={ctl} makeDefault smoothTime={0.22} draggingSmoothTime={0.06} minDistance={0.7} maxDistance={22} maxPolarAngle={Math.PI / 2 - 0.02} dollyToCursor />;
 }
 function Content() {
-  const { p, preview, plan, set, items, shown, sel } = useShown(), orbit = useRef<ComponentRef<typeof OrbitControls>>(null), drag = useRef<{ id: string; off: number; /** adada tutulan yerin dolabın arkasına uzaklığı */ dy: number; x: number; y: number; on: boolean } | undefined>(undefined);
-  useEffect(() => {
-    const move = (e: PointerEvent) => {
-      const d = drag.current; if (!d) return; if (!d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) return; d.on = true; document.body.style.cursor = 'grabbing';
-      const s = useStore.getState(), i = s.project.items.find((k) => k.id === d.id);
-      if (i?.off !== undefined) { const f = pickFloor(e.clientX, e.clientY, s.project.room, i.wall); if (f) s.set({ preview: snap(s.project, i, f.x - d.off, 60, f.y - d.dy) }); return; }
-      const h = i && pick(e.clientX, e.clientY, s.project.room, (s.preview ?? i).wall); if (!i || !h) return;
-      const off = h.wall === i.wall ? d.off : i.spec.W / 2; s.set({ preview: snap(s.project, { ...i, wall: h.wall }, h.x - off) });
-    };
-    const up = () => { const d = drag.current; if (!d) return; drag.current = undefined; document.body.style.cursor = ''; if (orbit.current) orbit.current.enabled = true; if (d.on) useStore.getState().drop(); };
-    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up); return () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
-  }, []);
-  const down = (e: PointerEvent, i: Item) => { const h = pick(e.clientX, e.clientY, p.room, i.wall), f = i.off === undefined ? undefined : pickFloor(e.clientX, e.clientY, p.room, i.wall); drag.current = { id: i.id, off: f ? f.x - i.x : h && h.wall === i.wall ? Math.max(0, Math.min(i.spec.W, h.x - i.x)) : i.spec.W / 2, dy: f ? f.y - i.off! : 0, x: e.clientX, y: e.clientY, on: false }; if (orbit.current) orbit.current.enabled = false; set({ selected: i.id }); };
+  const { id, project, sel, live, open, uppers, evening } = useStore(), p = useShown(), r = p.room, origin = useMemo((): Origin => { const b = bounds(project.room); return { x: b.cx, y: b.cy }; }, [id]), items = uppers ? p.items : p.items.filter((i) => i.spec.mount !== 'wall'), shown = uppers ? p : { ...p, items }, marks = measures(p, sel, 'uc', !!live), b = bounds(r), S = Math.max(b.w, b.d) / 1000 + 1.5, sun = toWorld(origin, [b.cx - 1600, b.cy - 2600, 5600]), aim = toWorld(origin, [b.cx, b.cy, 600]), target = useRef<Group>(null), [, ready] = useState(0); useEffect(() => ready(1), []);
   return (
     <>
-      <Rig r={p.room} plan={plan} /><Follow r={p.room} />
-      <OrbitControls ref={orbit} key={plan ? 'p' : 'u'} makeDefault enableRotate={!plan} target={plan ? [0, 0, 0] : [0, 0.95, -p.room.d / 5000]} maxPolarAngle={Math.PI / 2 - 0.03} minDistance={0.8} maxDistance={16} />
-      <hemisphereLight args={['#ffffff', '#d8d2c6', 1.9]} /><directionalLight position={[-1.6, 5.6, 4.6]} intensity={1.75} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.02} shadow-camera-left={-6} shadow-camera-right={6} shadow-camera-top={6} shadow-camera-bottom={-6} /><directionalLight position={[4, 3, 3]} intensity={0.45} />
-      <group position={[-p.room.w / 2000, 0, p.room.d / 2000]} rotation={[-Math.PI / 2, 0, 0]} scale={0.001}>
-        <RoomShell r={p.room} /><Extras p={shown} />
-        {items.map((i) => <Fragment key={i.id}><Cabinet item={i} project={p} bad={itemProblems(shown, i).length > 0} selected={i.id === sel?.id} ghost={i.id === preview?.id && !p.items.some((k) => k.id === i.id)} onDown={down} /></Fragment>)}
-        {sel && <Dimensions p={shown} item={sel} />}
+      <color attach="background" args={[evening ? '#20252e' : '#e6e8ec']} /><Rig origin={origin} id={id} />
+      <Environment resolution={128} frames={1} environmentIntensity={evening ? 0.2 : 0.55} key={String(evening)}><color attach="background" args={['#ffffff']} /><Lightformer intensity={2} position={[0, 6, 0]} scale={[9, 9, 1]} rotation-x={Math.PI / 2} /><Lightformer intensity={1.2} position={[-6, 2, 3]} scale={[5, 4, 1]} rotation-y={Math.PI / 2} color="#dfe9ff" /><Lightformer intensity={0.8} position={[6, 2, 3]} scale={[5, 4, 1]} rotation-y={-Math.PI / 2} color="#fff0dc" /></Environment>
+      <hemisphereLight args={['#ffffff', '#cfc6b6', evening ? 0.42 : 0.95]} />
+      <group ref={target} position={aim} /><directionalLight position={sun} {...(target.current ? { target: target.current } : {})} color={evening ? '#8fa6d8' : '#fff7ea'} intensity={evening ? 0.4 : 1.75} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0003} shadow-normalBias={0.02} shadow-camera-left={-S} shadow-camera-right={S} shadow-camera-top={S} shadow-camera-bottom={-S} />
+      <group position={[-origin.x / 1000, 0, origin.y / 1000]} rotation={[-Math.PI / 2, 0, 0]} scale={0.001}>
+        <Floor r={r} id={p.style.floor} /><Walls r={r} paint={paintOf(p.style.paint).color} origin={origin} sel={sel} /><Extras p={shown} evening={evening} origin={origin} />
+        {r.columns.map((c) => <group key={c.id} onPointerDown={press(c.id, origin)} onClick={tap(c.id)} {...over}><Post c={columnBlock(c, r.h)} on={sel === c.id} paint={paintOf(p.style.paint).color} /></group>)}
+        {items.map((i) => <Cabinet key={i.id} item={i} style={p.style} pts={r.pts} bad={itemProblems(p, i).length > 0} selected={i.id === sel} open={open} origin={origin} />)}
+        {marks.map((m) => m.a && m.b && <Line key={m.k} points={[m.a, m.b]} color="#1f3fd8" lineWidth={1.6} raycast={noRay} depthTest={false} transparent />)}
       </group>
     </>
   );
 }
-export function Scene() {
-  const set = useStore((s) => s.set), down = useRef<[number, number]>([0, 0]);
-  return <><Canvas flat shadows="percentage" dpr={[1, 2]} aria-label="Mutfağın 3 boyutlu görünümü" onPointerDownCapture={(e) => { down.current = [e.clientX, e.clientY]; }} onPointerMissed={(e) => { if (Math.hypot(e.clientX - down.current[0], e.clientY - down.current[1]) < 5) set({ selected: undefined }); }}><color attach="background" args={['#e7eaee']} /><Content /></Canvas><Tags /></>;
+function Post({ c, on, paint }: { c: Block; on: boolean; paint: string }) { const g = useMemo(() => { const b = new Boxes().prism(c.p, c.z0, c.z1); return { m: b.build(), l: b.lines() }; }, [JSON.stringify(c)]); return <><mesh geometry={g.m} castShadow receiveShadow><meshStandardMaterial color={paint} roughness={0.95} /></mesh><Lines g={g.l} c={on ? '#1f3fd8' : '#20252d'} o={on ? 1 : 0.35} /></>; }
+export function Scene({ shown }: { shown: boolean }) {
+  const set = useStore((s) => s.set), from = useRef<[number, number]>([0, 0]);
+  return <div className="tuval" style={shown ? {} : { visibility: 'hidden' }}><Canvas shadows="percentage" frameloop={shown ? 'demand' : 'never'} dpr={[1, 2]} camera={{ fov: 38, near: 0.05, far: 80, position: [0, 3, 6] }} gl={{ toneMapping: NeutralToneMapping, toneMappingExposure: 1 }} aria-label="Mutfağın 3 boyutlu görünümü" onPointerDownCapture={(e) => { from.current = [e.clientX, e.clientY]; }} onPointerMissed={(e) => { if (Math.hypot(e.clientX - from.current[0], e.clientY - from.current[1]) < 5 && !justDragged()) set({ sel: undefined }); }}>{shown && <Content />}</Canvas></div>;
 }

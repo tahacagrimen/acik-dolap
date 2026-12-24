@@ -15,7 +15,7 @@ npm run check
 ## Kurallar
 
 - Ölçüler mm'dir. Parça yerelinde z = 0 dış yüz, z = kalınlık işlenen iç yüzdür.
-- **Delik, kanal ve yuva dış yüze çıkmaz.** İstisna: kulp delikleri ve arkalıktaki duvar vidası ile tesisat açıklıkları.
+- **Delik, kanal ve yuva dış yüze çıkmaz.** İstisna: kulp delikleri ve arkalıktaki duvar vidası ile tesisat açıklıkları; LED çıtasının köşebent delikleri (dolabın altında, köşebendin altında kalır).
 - Her işlem tek yüzden, 3 eksende yapılabilmeli. Levhanın çevrilmesini gerektiren değişiklik kabul edilmez.
 - `packages/engine/src/joint.ts` içindeki bir değeri değiştirirsen `research/duz-kanal` denetimlerini de çalıştır.
 - Yeni modül eklersen `packages/geometry/test/moduller.test.ts` onu kendiliğinden dener. Testi gevşetme, modülü düzelt.

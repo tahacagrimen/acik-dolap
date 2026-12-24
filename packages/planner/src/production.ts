@@ -1,6 +1,6 @@
-import { bandLength, buildTrial, canon, cutPart, type Cabinet, type CutPart, type HardwareItem, type Part } from '@acik-dolap/engine';
+import { LIGHT, bandLength, buildTrial, canon, lightPart, lightSpots, cutPart, type Cabinet, type CutPart, type HardwareItem, type Part } from '@acik-dolap/engine';
 import { DEFAULT_SHEET, nest, type NestItem, type NestResult, type SheetSize } from '@acik-dolap/nesting';
-import { cabinetOf, labels, material, plinthRuns, problems, worktops, type Problem, type Top } from './place.ts';
+import { cabinetOf, labels, lightRuns, material, plinthRuns, problems, worktops, type Problem, type Top } from './place.ts';
 import { finish } from './palette.ts';
 import type { Item, Project } from './room.ts';
 
@@ -9,11 +9,20 @@ export interface Piece { /** etikette ve montaj kılavuzunda yazan numara: D3-2 
 export interface Shape { code: string; part: Part; cut: CutPart; pieces: Piece[]; stock: string }
 export interface StockPlan { key: string; name: string; t: number; color: string; result: NestResult; sheet: SheetSize }
 export interface CabinetPlan { item: Item; label: string; cabinet: Cabinet }
-export interface Production { project: Project; cabinets: CabinetPlan[]; shapes: Shape[]; pieces: Map<string, Piece>; stocks: StockPlan[]; hardware: HardwareItem[]; bands: { name: string; t: number; m: number }[]; worktop: Top[]; /** yalnız seçilen dolaplar üretiliyor */ partial: boolean; problems: Problem[] }
+export interface Production { project: Project; cabinets: CabinetPlan[]; shapes: Shape[]; pieces: Map<string, Piece>; stocks: StockPlan[]; hardware: HardwareItem[]; bands: { name: string; t: number; m: number }[]; worktop: Top[]; /** yalnız seçilen dolaplar üretiliyor */ partial: boolean; /** dik olmayan köşede buluşan baza ya da çıta var */ angled: boolean; problems: Problem[] }
 
 export function plinths(p: Project): Part[] {
   const h = p.style.leg - 3, max = 2700;
-  return plinthRuns(p).flatMap((r, i) => { const L = r.x1 - r.x0, n = Math.ceil(L / max); return Array.from({ length: n }, (_, k): Part => ({ key: `baza${i}_${k}`, code: `${i + 1}${n > 1 ? String.fromCharCode(97 + k) : ''}`, name: 'Baza', role: 'plinth', size: [L / n, h, p.style.t], ops: [], banding: { x0: false, x1: false, y0: false, y1: true }, grain: 'x', stock: 'front', qty: 1 })); });
+  return plinthRuns(p).flatMap((r, i) => { const L = r.f1 - r.f0, n = Math.ceil(L / max); return Array.from({ length: n }, (_, k): Part => ({ key: `baza${i}_${k}`, code: `${i + 1}${n > 1 ? String.fromCharCode(97 + k) : ''}`, name: 'Baza', role: 'plinth', size: [L / n, h, p.style.t], ops: [], banding: { x0: false, x1: false, y0: false, y1: true }, grain: 'x', stock: 'front', qty: 1 })); });
+}
+/** Kesilecek LED çıtaları ve odadaki yerleri. Uzun sıra dolap sınırından bölünür, böylece her parçanın kendi köşebentleri olur. */
+export interface LightRail { part: Part; wall: number; x0: number; x1: number; /** ön yüzünün duvardan uzaklığı */ y: number; /** üst kenarı */ z: number }
+export function lights(p: Project): LightRail[] {
+  const h = p.style.light;
+  return lightRuns(p).flatMap((r, i) => {
+    const cut: [number, number][] = []; let a = r.f0, b = r.f0; for (const k of r.items) { const e = k === r.items.at(-1) ? r.f1 : Math.min(r.f1, k.x + k.spec.W); if (e - a > LIGHT.maxLength && b > a) { cut.push([a, b]); a = b; } b = e; } cut.push([a, b]);
+    return cut.filter(([s, e]) => e - s > 60).map(([s, e], k): LightRail => { const at = r.items.filter((q) => q.spec.light).flatMap((q) => lightSpots(q.spec, p.style).map((x) => q.x + x - s)).filter((x) => x > 25 && x < e - s - 25); return { wall: r.wall, x0: s, x1: e, y: r.D, z: r.items[0]!.z, part: { ...lightPart(Math.round((e - s) * 10) / 10, h, at, p.style), key: `cita${i}_${k}`, code: `${i + 1}${cut.length > 1 ? String.fromCharCode(97 + k) : ''}`, qty: 1 } }; });
+  });
 }
 /** only: yalnız bu dolaplar üretilir (deneme kesimi, sonradan eklenen dolap). Numaralar bütün mutfaktaki gibi kalır. */
 export function produce(p: Project, sheet: SheetSize = DEFAULT_SHEET, only?: string[]): Production {
@@ -34,10 +43,12 @@ function assemble(p: Project, sheet: SheetSize, cabinets: CabinetPlan[], partial
     for (let k = 0; k < qty; k++) { const label = `${cab}-${part.code}`, q: Piece = { id: `${label}/${s.pieces.length + 1}`, label, cabinet: cab, part, shape: sig }; s.pieces.push(q); pieces.set(q.id, q); }
   };
   for (const c of cabinets) { for (const q of c.cabinet.parts) add(c.label, q, q.qty); for (const h of c.cabinet.hardware) { const k = h.key + h.name, e = hw.get(k); if (e) e.qty += h.qty; else hw.set(k, { ...h }); } }
+  const led = partial ? [] : lights(p), meter = led.reduce((a, q) => a + q.x1 - q.x0, 0) / 1000; for (const q of led) add('LED', q.part, 1);
+  if (led.length) { hw.set('led-serit', { key: 'led-serit', name: 'LED şerit ve alüminyum profili', qty: Math.ceil(meter * 10) / 10, unit: 'm', note: 'Çıtanın arkasına, dolabın altına yapıştırılır' }); hw.set('led-trafo', { key: 'led-trafo', name: 'LED trafosu', qty: 1, unit: 'adet', note: 'Şeridin metre başına gücünü toplam boyla çarp, en az %20 pay bırak' }); }
   const pl = partial ? [] : plinths(p); for (const q of pl) add('BZ', q, 1);
   if (pl.length) hw.set('klips', { key: 'klips', name: 'Baza klipsi (ayağa takılan)', qty: Math.max(2, Math.ceil(pl.reduce((a, q) => a + q.size[0], 0) / 600)), unit: 'adet' });
   if (!partial) {
-    const bodies = items.filter((i) => !i.spec.space), pairs = bodies.filter((a) => bodies.some((b) => b.wall === a.wall && (b.off ?? 0) === (a.off ?? 0) && Math.abs(b.x - a.x - a.spec.W) < 1 && (b.spec.mount === 'wall') === (a.spec.mount === 'wall'))).length, isles = items.filter((i) => i.off !== undefined && !i.spec.space).length;
+    const bodies = items.filter((i) => !i.spec.space), pairs = bodies.filter((a) => bodies.some((b) => b.wall === a.wall && Math.abs((b.off ?? 0) - (a.off ?? 0)) < 1 && Math.abs(b.x - a.x - a.spec.W) < 1 && (b.spec.mount === 'wall') === (a.spec.mount === 'wall'))).length, isles = items.filter((i) => i.off !== undefined && !i.spec.space).length;
     if (pairs) hw.set('vida-komsu', { key: 'vida-komsu', name: 'Dolapları birbirine bağlama vidası 4×30, havşa baş', qty: pairs * 4, unit: 'adet', note: 'Birleşim vidasıyla aynı' });
     if (isles) hw.set('kosebent-zemin', { key: 'kosebent-zemin', name: 'Zemin köşebendi, dübel ve vidasıyla', qty: isles * 2, unit: 'adet', note: 'Adayı zemine sabitler' });
   }
@@ -49,7 +60,7 @@ function assemble(p: Project, sheet: SheetSize, cabinets: CabinetPlan[], partial
   });
   const bm = (st: Part['stock']) => (list.filter((s) => s.part.stock === st).reduce((a, s) => a + bandLength(s.part) * s.pieces.length, 0) / 1000) * 1.1;
   return {
-    project: p, cabinets, shapes: list, pieces, stocks, hardware: [...hw.values()], partial, problems: issues,
+    project: p, cabinets, shapes: list, pieces, stocks, hardware: [...hw.values()], partial, problems: issues, angled: !partial && plinthRuns(p).some((r) => (r.meets.left && r.f0 !== r.x0) || (r.meets.right && r.f1 !== r.x1)),
     bands: [{ name: `Gövde ön kenar bandı, ${finish(p.style.carcass).name}`, t: mat.bandCarcass, m: Math.ceil(bm('carcass')) }, { name: `Kapak bandı, ${finish(p.style.front).name}`, t: mat.bandFront, m: Math.ceil(bm('front')) }].filter((b) => b.m > 0),
     worktop: partial ? [] : worktops(p),
   };

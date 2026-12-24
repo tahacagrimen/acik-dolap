@@ -15,7 +15,10 @@
 - [x] Tezgâh planı: köşe birleşimi, evye ve ocak yeri
 - [x] Oda ölçüsünden otomatik yerleşim
 - [ ] L biçimli köşe dolabı ve döner raf
-- [ ] Eğik duvar ve eğimli tavan
+- [x] Serbest oda çizimi ve eğik duvar
+- [x] Planda ve 3D'de sürükle bırak: dolap, kapı, pencere, kolon, tesisat
+- [x] Üst dolap altına LED çıtası
+- [ ] Eğimli tavan
 
 ## Üretim
 

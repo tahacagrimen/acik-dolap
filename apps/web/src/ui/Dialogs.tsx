@@ -1,8 +1,10 @@
-import { DEFAULT_AUTO, autoLayout, emptyProject, parseProject, planSvg, sampleProject, topPlan, uid, wallLength, type AutoOptions, type KitchenShape, type Project, type Wall } from '@acik-dolap/planner';
+import { DEFAULT_AUTO, autoLayout, emptyProject, newOpening, parseProject, planSvg, roomForm, sampleProject, seat, topPlan, wallLength, wallName, type AutoOptions, type KitchenShape, type Opening, type Project, type RoomForm, type Utility } from '@acik-dolap/planner';
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { entries, load, newId, store } from '../library.ts';
 import { useStore } from '../store.ts';
 import { Num, Pick } from './fields.tsx';
+import { Icon } from './icons.tsx';
+import { FormIcon } from './panels.tsx';
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const box = useRef<HTMLDialogElement>(null); useEffect(() => { box.current?.showModal(); }, []);
@@ -12,33 +14,31 @@ export const PlanView = ({ svg, className = '' }: { svg: string; className?: str
 const mini = (p: Project) => planSvg(topPlan(p, true));
 
 const SHAPES: [KitchenShape, string, string][] = [['I', 'Tek duvar', 'M6 8h28v9H6z'], ['L', 'L', 'M6 8h28v24h-9V17H6z'], ['U', 'U', 'M6 8h28v24h-9V17H15v15H6z']];
-const SIDES: [string, string][] = [['yok', 'Yok'], ['0', 'Arkada'], ['1', 'Sağda'], ['2', 'Önde'], ['3', 'Solda']];
 /** Oda ölçüsünden bitmiş mutfağa: seçimler değiştikçe plan yeniden kurulur */
 export function StartDialog({ fill }: { fill: boolean }) {
-  const { project: cur, set, begin, commit, say } = useStore(), [r, setR] = useState({ w: 3600, d: 3000, h: 2600, door: '3', window: '0', water: '0' }), [o, setO] = useState<AutoOptions>(DEFAULT_AUTO), put = (x: Partial<AutoOptions>) => setO({ ...o, ...x }), close = () => set({ dialog: undefined });
+  const { project: cur, set, begin, commit, say } = useStore(), [r, setR] = useState({ form: 'rect' as RoomForm, w: 3600, d: 3000, h: 2600, door: '3', window: '0', water: '0' }), [o, setO] = useState<AutoOptions>({ ...DEFAULT_AUTO, light: true }), put = (x: Partial<AutoOptions>) => setO({ ...o, ...x }), close = () => set({ dialog: undefined }), pts = useMemo(() => roomForm(r.form, r.w, r.d), [r.form, r.w, r.d]), sides: [string, string][] = [['yok', 'Yok'], ...pts.map((_, w): [string, string] => [String(w), wallName(w)])];
   const base = useMemo((): Project => {
-    if (fill) return cur; const p = emptyProject(), at = (w: Wall, n: number) => Math.max(0, Math.round((wallLength(room, w) - n) / 20) * 10), room = { ...p.room, w: r.w, d: r.d, h: r.h };
-    const win = r.window === 'yok' ? undefined : (Number(r.window) as Wall), door = r.door === 'yok' ? undefined : (Number(r.door) as Wall), water = r.water === 'yok' ? undefined : (Number(r.water) as Wall);
-    if (win !== undefined) { const w = Math.min(1200, wallLength(room, win) - 200); room.openings.push({ id: uid('p'), kind: 'window', wall: win, x: at(win, w), w, h: 1100, sill: 1000 }); }
+    if (fill) return cur; const p = emptyProject(), room = { ...p.room, pts, h: r.h, openings: [] as Opening[], columns: [], utilities: [] as Utility[] }, wall = (v: string) => (v === 'yok' ? undefined : Number(v)), win = wall(r.window), door = wall(r.door), water = wall(r.water);
+    if (win !== undefined) { const L = wallLength(room, win), q = seat(room, { ...newOpening({ window: Math.min(1200, Math.round(L * 0.6)) }), id: 'p0' }, win, L / 2 - Math.min(1200, L * 0.6) / 2); if (q) room.openings.push(q); }
     // kapı, pencereyle aynı duvardaysa uca; değilse dolap sırasına uzak köşeye
-    if (door !== undefined) room.openings.push({ id: uid('k'), kind: 'door', wall: door, x: door === win ? 0 : door === 3 ? 100 : Math.max(0, wallLength(room, door) - 1000), w: 900, h: 2100, sill: 0 });
-    if (water !== undefined) room.utilities.push({ id: uid('t'), kind: 'water', wall: water, x: Math.round(wallLength(room, water) / 2), z: 500 });
-    return { ...p, room };
-  }, [r, fill, cur]);
-  const job = useDeferredValue(useMemo(() => ({ base, o }), [base, o])), made = useMemo(() => autoLayout(job.base, job.o), [job]), svg = useMemo(() => mini(made), [made]), bodies = made.items.filter((i) => !i.spec.space).length, sink = made.items.some((i) => i.spec.type === 'sink');
+    if (door !== undefined) { const L = wallLength(room, door), n = { ...newOpening({ door: 'swing' }), id: 'k0', w: Math.min(900, L) }, q = seat(room, n, door, door === win ? 0 : door === pts.length - 1 ? 100 : L - 1000); if (q) room.openings.push(q); }
+    if (water !== undefined) room.utilities.push({ id: 't0', kind: 'water', wall: water, x: Math.round(wallLength(room, water) / 2), z: 500 });
+    return { ...p, items: [], room };
+  }, [r, pts, fill, cur]);
+  const job = useDeferredValue(useMemo(() => ({ base, o }), [base, o])), made = useMemo(() => autoLayout(job.base, job.o), [job]), svg = useMemo(() => planSvg(topPlan(made, 'harf')), [made]), bodies = made.items.filter((i) => !i.spec.space).length, sink = made.items.some((i) => i.spec.type === 'sink');
   const N = (k: 'w' | 'd' | 'h', label: string, min: number, max: number) => <Num label={label} value={r[k]} min={min} max={max} step={50} onChange={(v) => setR({ ...r, [k]: v })} />;
-  const S = (k: 'door' | 'window' | 'water', label: string) => <Pick label={label} value={r[k]} options={SIDES} onChange={(v) => setR({ ...r, [k]: v })} />;
+  const S = (k: 'door' | 'window' | 'water', label: string) => <Pick label={label} value={r[k]} options={sides} onChange={(v) => setR({ ...r, [k]: v })} />;
   return (
     <Modal wide title={fill ? 'Odayı otomatik doldur' : 'Yeni mutfak'} onClose={close}>
       <div className="sihir">
         <div className="secim">
-          {!fill && <><section><h3>Oda</h3><div className="ucl">{N('w', 'Genişlik', 1200, 12000)}{N('d', 'Derinlik', 1200, 12000)}{N('h', 'Tavan', 2000, 4500)}</div><div className="ucl">{S('door', 'Kapı')}{S('window', 'Pencere')}{S('water', 'Su çıkışı')}</div><p className="not">Yaklaşık yer yeter. Kesin ölçüleri sonra Oda sekmesinden girersin.</p></section></>}
+          {!fill && <><section><h3>Oda</h3><div className="bicimler">{(['rect', 'L', 'cut', 'T'] as const).map((f) => <button key={f} type="button" aria-pressed={r.form === f} aria-label={{ rect: 'Dikdörtgen oda', L: 'L biçimli oda', cut: 'Köşesi kesik oda', T: 'Girintili oda' }[f]} onClick={() => { const n = roomForm(f, r.w, r.d).length; setR({ ...r, form: f, door: r.door === 'yok' ? 'yok' : String(n - 1), window: r.window === 'yok' ? 'yok' : '0', water: r.water === 'yok' ? 'yok' : '0' }); }}><FormIcon f={f} /></button>)}<button type="button" className="cizdir" onClick={() => { const p = emptyProject(); begin({ ...p, items: [], room: { ...p.room, openings: [], columns: [], utilities: [] } }); set({ dialog: undefined, mode: 'plan', draw: [], drawer: undefined }); }}><Icon n="kalem" />Kendin çiz</button></div><div className="ucl">{N('w', 'Genişlik', 1200, 12000)}{N('d', 'Derinlik', 1200, 12000)}{N('h', 'Tavan', 2000, 4500)}</div><div className="ucl">{S('door', 'Kapı')}{S('window', 'Pencere')}{S('water', 'Su çıkışı')}</div><p className="not">Yaklaşık yer yeter. Sonra her duvarı, kapıyı ve pencereyi tutup çekebilirsin.</p></section></>}
           <section><h3>Yerleşim</h3><div className="sekiller">{SHAPES.map(([k, n, d]) => <button key={k} type="button" aria-pressed={o.shape === k} onClick={() => put({ shape: k })}><svg viewBox="0 0 40 40" aria-hidden="true"><path d={d} /></svg>{n}</button>)}</div></section>
           <section><h3>Cihazlar</h3><div className="ikil"><Pick label="Buzdolabı" value={o.fridge} options={[['built', 'Ankastre'], ['free', 'Solo'], ['none', 'Bu mutfakta yok']] as const} onChange={(v) => put({ fridge: v })} /><Pick label="Fırın" value={o.oven} options={[['under', 'Tezgâh altında'], ['tall', 'Boy dolabında'], ['range', 'Solo fırınlı ocak']] as const} onChange={(v) => put({ oven: v })} /></div>
-            <label className="onay"><input type="checkbox" checked={o.dishwasher} onChange={(e) => put({ dishwasher: e.target.checked })} />Bulaşık makinesi</label><label className="onay"><input type="checkbox" checked={o.uppers} onChange={(e) => put({ uppers: e.target.checked })} />Üst dolaplar ve davlumbaz</label></section>
+            <label className="onay"><input type="checkbox" checked={o.dishwasher} onChange={(e) => put({ dishwasher: e.target.checked })} />Bulaşık makinesi</label><label className="onay"><input type="checkbox" checked={o.uppers} onChange={(e) => put({ uppers: e.target.checked })} />Üst dolaplar ve davlumbaz</label>{o.uppers && <label className="onay"><input type="checkbox" checked={!!o.light} onChange={(e) => put({ light: e.target.checked })} />Üst dolapların altına LED çıtası</label>}</section>
         </div>
         <div className="onizleme"><PlanView svg={svg} /><p className="not">{!made.items.length ? 'Bu odaya sığan bir yerleşim bulunamadı. Odayı büyüt ya da başka bir yerleşim seç.' : `${bodies} dolap${sink ? '' : '. Evye için yer kalmadı'}. Her şeyi sonra değiştirebilirsin.`}</p>
-          <button className="birincil genis" disabled={!made.items.length} onClick={() => { const p = autoLayout(base, o); if (fill) { commit(p); say('Oda yeniden dolduruldu. Geri al düğmesiyle eski hâline dönebilirsin.'); } else begin(p); close(); }}>{fill ? 'Bu yerleşimi kullan' : 'Bu mutfakla başla'}</button>
+          <button className="birincil genis" disabled={!made.items.length} onClick={() => { const p = autoLayout(base, o); if (fill) { set({ sel: undefined }); commit(p); say('Oda yeniden dolduruldu. Geri al düğmesiyle eski hâline dönebilirsin.'); } else begin(p); close(); }}>{fill ? 'Bu yerleşimi kullan' : 'Bu mutfakla başla'}</button>
           {fill ? cur.items.length > 0 && <p className="not">Odadaki dolapların yerine geçer.</p> : <div className="ekle"><button onClick={() => begin({ ...base, items: [] })}>Boş odayla başla</button><button onClick={() => begin(sampleProject())}>Örneği aç</button></div>}</div>
       </div>
     </Modal>
@@ -64,15 +64,16 @@ export function FileInput({ input, onDone }: { input: React.RefObject<HTMLInputE
   return <input ref={input} type="file" accept="application/json,.json" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; try { useStore.getState().begin(parseProject(JSON.parse(await f.text()))); onDone(`${f.name} ayrı bir proje olarak açıldı.`); } catch (x) { onDone(x instanceof SyntaxError ? 'Bu dosya bir proje dosyası değil.' : (x as Error).message); } }} />;
 }
 
-const KEYS = [['Ctrl Z / Ctrl Y', 'Geri al, yinele'], ['← →', 'Seçili dolabı 10 mm kaydır. Shift ile 100 mm'], ['Ctrl D', 'Seçili dolabı kopyala'], ['Delete', 'Seçili dolabı sil'], ['Esc', 'Seçimi kaldır']] as const, REPO = 'https://github.com/tahacagrimen/acik-dolap';
+const KEYS = [['Ctrl Z / Ctrl Y', 'Geri al, yinele'], ['← ↑ ↓ →', 'Seçili dolabı 10 mm kaydır. Shift ile 100 mm'], ['R', 'Kapağı ya da kapıyı öteki yana aç, adayı döndür'], ['Alt', 'Sürüklerken yapışmayı kapatır'], ['Ctrl D', 'Kopyala'], ['Delete', 'Sil'], ['P / 3', 'Plan ve 3D arasında geç'], ['Esc', 'Sürüklemeyi ya da çizimi bırak, seçimi kaldır']] as const, REPO = 'https://github.com/tahacagrimen/acik-dolap';
 export function HelpDialog() {
   return (
     <Modal title="Nasıl kullanılır?" onClose={() => useStore.getState().set({ dialog: undefined })}>
       <ol className="adimlar">
-        <li><b>Odanı ölç.</b> Oda sekmesine duvar, kapı, pencere, su ve gider yerlerini gir.</li>
-        <li><b>Dolapları yerleştir.</b> Dolabı odaya sürükle ya da otomatik doldurmayı kullan. Tıkladığın dolabın ölçüsü ve içi sağda açılır.</li>
+        <li><b>Odayı çiz.</b> Oda bölümünde hazır bir biçim seç ya da köşelere tıklayarak kendin çiz. Planda duvarı ve köşeyi tutup çek, ölçünün üstüne tıklayıp tam değeri yaz.</li>
+        <li><b>Kapıları, pencereleri ve dolapları sürükle.</b> Hepsi planda da 3D’de de tutulup taşınır. Dolu sıraya bıraktığın dolaba komşuları yer açar. Alt dolabı duvardan çekersen ada olur. Telefonda önce parmağını basılı tut.</li>
         <li><b>Açık kalan yerleri kapat.</b> “Boşlukları ve yanları tamamla” dolgu parçalarını ve görünen yan panelleri ekler.</li>
-        <li><b>Levhanı ve aksesuarını gir.</b> Görünüm sekmesine levhanın kumpasla ölçtüğün kalınlığını, menteşenin ve rayın ölçüsünü yaz.</li>
+        <li><b>İstersen LED çıtası ekle.</b> Üst dolabı seçip araç çubuğundaki ışık düğmesine bas; yan yana duran dolapların altına tek çıta gelir.</li>
+        <li><b>Levhanı ve aksesuarını gir.</b> Stil bölümüne levhanın kumpasla ölçtüğün kalınlığını, menteşenin ve rayın ölçüsünü yaz.</li>
         <li><b>Önce deneme köşesini kes.</b> Üretim ekranından indir, birleşimi elinde gör. Sonra asıl dosyaları kestir.</li>
       </ol>
       <h3>Klavye</h3><dl className="tuslar">{KEYS.map(([k, t]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{t}</dd></div>)}</dl>

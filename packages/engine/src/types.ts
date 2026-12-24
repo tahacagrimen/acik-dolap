@@ -13,7 +13,7 @@ export interface CutoutOp { kind: 'cutout'; name: string; at: Vec2; size: Vec2; 
 export type Op = LineOp | HoleOp | CutoutOp;
 
 export type Stock = 'carcass' | 'front';
-export type Role = 'side' | 'horizontal' | 'back' | 'shelf' | 'door' | 'drawer-front' | 'fixed-front' | 'plinth' | 'drawer-side' | 'drawer-end' | 'drawer-bottom' | 'cover' | 'filler';
+export type Role = 'side' | 'horizontal' | 'back' | 'shelf' | 'door' | 'drawer-front' | 'fixed-front' | 'plinth' | 'drawer-side' | 'drawer-end' | 'drawer-bottom' | 'cover' | 'filler' | 'light';
 /** Bant çekilen kenarlar: x0 = x=0 kenarı, y1 = y=Y kenarı ... */
 export interface Banding { x0: boolean; x1: boolean; y0: boolean; y1: boolean }
 
@@ -82,6 +82,8 @@ export interface CabinetSpec {
   covers?: { left?: boolean; right?: boolean; back?: boolean };
   /** Tezgâhta bu dolabın üstünde ankastre ocak var */
   hob?: boolean;
+  /** Üst dolabın altında, LED'i gizleyen çıta var */
+  light?: boolean;
   /** Verilirse gövde üretilmez */
   space?: Space;
   /** Bulaşık makinesinin önüne kapak renginde panel */

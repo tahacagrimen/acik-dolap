@@ -1,6 +1,7 @@
 export * from './types.ts';
 export * from './mat.ts';
 export * from './joint.ts';
+export * from './light.ts';
 export * from './carcass.ts';
 export * from './cabinet.ts';
 export * from './space.ts';

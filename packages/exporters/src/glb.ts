@@ -1,6 +1,6 @@
 import { mul, type Mat } from '@acik-dolap/engine';
 import type { Kernel, MeshData } from '@acik-dolap/geometry';
-import { finish, itemFrame, type Production } from '@acik-dolap/planner';
+import { finish, itemFrame, lights, wallFrame, type Production } from '@acik-dolap/planner';
 
 const srgb = (h: string) => [1, 3, 5].map((i) => { const c = parseInt(h.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 /** glTF: metre, Y yukarı. Kanallar ve delikler dahil gerçek geometri. */
@@ -17,6 +17,9 @@ export function glb(r: Production, k: Kernel): Uint8Array {
     for (const s of c.cabinet.screws) { nodes.push({ name: `${c.label} ${s.id}`, mesh: sm, matrix: cols(s.m) }); kids.push(nodes.length - 1); }
     nodes.push({ name: c.label, matrix: cols(F), children: kids });
   }
+  // LED çıtaları: delikli yüzü duvara bakar, üst kenarı dolabın altına değer. Bütün düğümler gibi bir üst düğüme bağlanır.
+  const pieces = new Map([...r.pieces.values()].map((q) => [q.part.key, q.label])), t = style.tFront;
+  for (const l of lights(r.project)) { const id = pieces.get(l.part.key); if (!id) continue; const [L, h] = l.part.size, s = k.part({ ...l.part, size: [L, h, t] }), m = mesh(k.mesh(s), 1); s.delete(); nodes.push({ name: `${id} LED çıtası`, mesh: m, matrix: cols([-1, 0, 0, L, 0, 0, 1, 0, 0, 1, 0, -h]) }); nodes.push({ name: id, matrix: cols(mul(S, wallFrame(room, l.wall, l.x0, l.y, l.z))), children: [nodes.length - 1] }); }
   const roots = nodes.flatMap((n, i) => ('children' in n ? [i] : []));
   const json = { asset: { version: '2.0', generator: 'acik-dolap' }, scene: 0, scenes: [{ name: r.project.name, nodes: roots }], nodes, meshes, accessors: acc, bufferViews: views, buffers: [{ byteLength: off }], materials: mats.map(([c, roughnessFactor, metallicFactor]) => ({ pbrMetallicRoughness: { baseColorFactor: [...srgb(c), 1], roughnessFactor, metallicFactor } })) };
   const j = new TextEncoder().encode(JSON.stringify(json)), jl = Math.ceil(j.length / 4) * 4, total = 12 + 8 + jl + 8 + off, out = new Uint8Array(total), v = new DataView(out.buffer);

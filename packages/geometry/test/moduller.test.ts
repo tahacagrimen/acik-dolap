@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { DEFAULT_MATERIAL, JOINT, MODULES, aabb, apply, buildCabinet, conflicts, type CabinetSpec } from '@acik-dolap/engine';
+import { DEFAULT_MATERIAL, JOINT, MODULES, aabb, apply, buildCabinet, conflicts, lightSpots, type CabinetSpec } from '@acik-dolap/engine';
 import { checkCabinet, loadKernel, type Kernel } from '../src/index.ts';
 
 let k: Kernel;
@@ -15,6 +15,8 @@ cases.push(
   W(618, 'Üst dolap', (s) => { s.covers = { right: true }; }), W(618, 'Kiler dolabı', (s) => { s.covers = { left: true }; }), W(818, 'Evye dolabı', (s) => { s.covers = { right: true, back: true }; s.D = 578; s.backCutout!.w = 530; }),
   W(618, 'Boy fırın dolabı', (s) => { s.covers = { right: true }; }), W(418, 'Açık üst raf', (s) => { s.covers = { left: true }; }), W(618, 'Ankastre fırın dolabı', (s) => { s.covers = { left: true }; }),
   W(600, 'Çekmeceli alt dolap', (s) => { s.hob = true; }), W(900, 'Çekmeceli alt dolap', (s) => { s.hob = true; s.zones[0]!.split = 'topSmall'; s.zones[0]!.drawers = 2; }), W(600, 'Çekmeceli alt dolap', (s) => { s.zones[0]!.split = 'topSmall'; }),
+  // LED çıtası
+  ...[300, 400, 450, 500, 600, 800, 900].map((w) => W(w, 'Üst dolap', (s) => { s.light = true; })), W(618, 'Üst dolap', (s) => { s.light = true; s.covers = { left: true }; }), W(836, 'Üst dolap', (s) => { s.light = true; s.covers = { left: true, right: true }; }), W(400, 'Açık üst raf', (s) => { s.light = true; }), W(600, 'Kısa üst dolap', (s) => { s.light = true; s.D = 400; }), W(undefined, 'Kör köşe üst dolap', (s) => { s.light = true; }), W(undefined, 'Kör köşe üst dolap', (s) => { s.light = true; const right = s.blind!.side !== 'right'; s.blind!.side = right ? 'right' : 'left'; for (const z of s.zones) if (z.kind === 'door') z.hinge = right ? 'left' : 'right'; }),
   W(800, 'Çift kapaklı alt dolap', (s) => { s.hob = true; }), W(400, 'Tek kapaklı alt dolap', (s) => { s.hob = true; s.H = 560; }),
 );
 // Eşikler doğrulanmış birleşimin sabitleridir: vida 13,7° eğik girdiği için pilot ekseninden 1,70 mm ayrılır; ucu, 18 mm levhada dış yüze 4,75 mm kalır.
@@ -24,6 +26,10 @@ const hingeArms = (c: ReturnType<typeof buildCabinet>) => c.instances.filter((i)
 
 describe.each(cases)('%s', (_, spec, t) => {
   const c = buildCabinet(spec, { ...DEFAULT_MATERIAL, t });
+  if (spec.light) it('LED köşebendi delikleri çıtanın arkasından 20 mm içeride ve vidalardan uzak', () => {
+    const i = c.instances.find((q) => q.id === 'alt')!, ops = c.parts.find((q) => q.key === i.part)!.ops, h = ops.flatMap((o) => (o.kind === 'hole' && o.name === 'Çıta köşebendi deliği' ? [apply(i.m, [o.at[0], o.at[1], 0])] : [])); expect(h.length).toBe(lightSpots(spec, DEFAULT_MATERIAL).length);
+    for (const [x, y] of h) { expect(y).toBeCloseTo(DEFAULT_MATERIAL.tFront + 20, 1); expect(x).toBeGreaterThan(60); expect(x).toBeLessThan(spec.W - 60); for (const q of c.screws) expect(Math.hypot(q.m[3] - x!, q.m[7] - y!)).toBeGreaterThan(15); }
+  });
   it('kural hatası yok', () => expect(c.notices.filter((n) => n.level === 'error')).toEqual([]));
   it('çakışma yok, her vida pilotunda, tornavida giriyor, paneller yerine iniyor', () => {
     const r = checkCabinet(k, c);

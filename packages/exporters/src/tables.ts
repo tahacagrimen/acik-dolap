@@ -13,8 +13,8 @@ export function cutList(r: Production): Table {
 }
 export const bandList = (r: Production): Table => ({ name: 'Kenar bandı', rows: [['Kod', 'Parça', 'Adet', 'Bant kalınlığı (mm)', 'Bantlanan kenar', 'Parça başına (mm)', 'Toplam (m)'], ...r.shapes.filter((s) => bandLength(s.part)).map((s): Cell[] => [s.code, s.part.name, s.pieces.length, s.cut.band, edges(s.part.banding), Math.round(bandLength(s.part)), Math.round((bandLength(s.part) * s.pieces.length) / 10) / 100])] });
 /** Aynı vida ve köşebent farklı işlerde kullanılır; mağazada tek kalemdir */
-const MERGE: { is: RegExp; key: string; name: string }[] = [{ is: /^vida/, key: 'vida', name: 'Sunta vidası 4×30, havşa baş' }, { is: /^kosebent(-tezgah)?$/, key: 'kosebent', name: 'Köşebent 30×30, vidasıyla' }];
-const USE: Record<string, string> = { vida: 'birleşim', 'vida-on': 'çekmece önü', 'vida-tezgah': 'tezgâh', 'vida-kapama': 'görünen panel', 'vida-komsu': 'dolapları bağlama', kosebent: 'sabit ön ve dolgu', 'kosebent-tezgah': 'tezgâh' };
+const MERGE: { is: RegExp; key: string; name: string }[] = [{ is: /^vida/, key: 'vida', name: 'Sunta vidası 4×30, havşa baş' }, { is: /^kosebent(-tezgah|-cita)?$/, key: 'kosebent', name: 'Köşebent 30×30, vidasıyla' }];
+const USE: Record<string, string> = { vida: 'birleşim', 'vida-on': 'çekmece önü', 'vida-tezgah': 'tezgâh', 'vida-kapama': 'görünen panel', 'vida-komsu': 'dolapları bağlama', kosebent: 'sabit ön ve dolgu', 'kosebent-tezgah': 'tezgâh', 'kosebent-cita': 'LED çıtası' };
 export function shopRows(r: Production): ShopRow[] {
   const o: ShopRow[] = [], put = (key: string, name: string, qty: number, unit: string, note = '') => o.push({ key, name, qty, unit, note });
   for (const s of r.stocks) put(s.key, `${s.name}, ${s.t} mm, ${s.sheet.w}×${s.sheet.h}`, s.result.sheets.length, 'levha', `Kullanım %${Math.round(s.result.yield * 100)}`);

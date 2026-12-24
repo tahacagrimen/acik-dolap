@@ -4,7 +4,7 @@ Açık Dolap tek bir statik sitedir. Tasarım, hesap ve dosya üretimi kullanıc
 
 ```
             ┌─────────────── apps/web ───────────────┐
-            │ React arayüzü · 3D sahne · proje kaydı │
+            │ arayüz · 2D plan · 3D sahne · kayıt    │
             └───┬─────────────────────────┬──────────┘
                 │ Project                 │ Web Worker
          ┌──────▼──────┐          ┌───────▼───────┐
@@ -32,10 +32,17 @@ Açık Dolap tek bir statik sitedir. Tasarım, hesap ve dosya üretimi kullanıc
 | --- | --- |
 | Parça | x, y levha düzlemi; z = 0 dış yüz, z = kalınlık işlenen iç yüz |
 | Dolap | x soldan sağa, y önden arkaya, z yukarı |
-| Duvar | 0 arka, 1 sağ, 2 ön, 3 sol; x, duvara bakan kişinin solundan ölçülür |
+| Oda | Köşe listesi `pts`, üstten bakınca saat yönünde. Duvar `i`, `pts[i]` ile sonraki köşe arasıdır; arayüzde A, B, C… |
+| Duvar | x, duvara bakan kişinin solundan; y, duvardan odaya doğru ölçülür |
 | Levha | X0 Y0 sol alt köşe, Z0 levhanın üst yüzü |
 
-`CabinetSpec` içindeki genişlik ve derinlik **dış** ölçüdür; görünen paneller dahildir. Etiketler: `D` dolap, `C` cihaz yeri, `K` dolgu parçası, `BZ` baza.
+`CabinetSpec` içindeki genişlik ve derinlik **dış** ölçüdür; görünen paneller dahildir. Etiketler: `D` dolap, `C` cihaz yeri, `K` dolgu parçası, `BZ` baza, `LED` LED çıtası.
+
+Ada dolabı duvara bağlı değildir: `wall` alanında 1000 + açı, `off` alanında arka kenarının yeri durur. Proje biçimi `v: 2`'dir; dört duvarlı `v: 1` dosyaları açılırken kendiliğinden çevrilir.
+
+## Sürükleme
+
+Katalog, plan ve 3D aynı yolu kullanır. `apps/web/src/drag.ts` imleci izler, açık görünüm (`view.ts`) imleci odadaki bir ışına çevirir, `planner/drag.ts` nesnenin nereye oturacağını hesaplar. Hesap tarayıcıya bağlı olmadığı için testlerde binlerce rastgele sürüklemeyle denenir. Sürüklerken proje değişmez; geçici hali `live` alanında durur, bırakınca tek adımda kaydedilir.
 
 ## Tarayıcıda saklananlar
 
@@ -44,6 +51,7 @@ Açık Dolap tek bir statik sitedir. Tasarım, hesap ve dosya üretimi kullanıc
 | `acik-dolap:projeler` | Proje listesi: ad, tarih, dolap sayısı |
 | `acik-dolap:p:<kimlik>` | Projenin kendisi |
 | `acik-dolap:acik` | Son açık proje |
+| `acik-dolap:gorunum` | Son açık görünüm ve bölüm |
 | `acik-dolap:cnc` | Levha ve takım ayarı (değiştirildiyse) |
 
 `vite.config.ts` içindeki küçük eklenti derleme sonunda `sw.js` yazar. Bütün dosyalar ilk açılışta saklanır; sayfa önce ağdan istendiği için yeni sürüm bir yenilemeyle gelir.
@@ -70,6 +78,8 @@ DXF, en geniş uyum için R12 biçimindedir.
 | Çakışma yok, her vidanın pilotu var, tornavida sığıyor, paneller yuvaya kayarak giriyor | `packages/geometry/test` |
 | Kuralların izin verdiği rastgele dolaplar da aynı denetimden geçiyor | `rastgele.test.ts` |
 | Rastgele 120 odada otomatik yerleşim hatasız, en az 110'unda önerisiz | `packages/planner/test` |
+| Rastgele 1500 sürüklemede dolaplar çakışmıyor, 160 rastgele oda değişikliğinde oda geçerli kalıyor | `serbest.test.ts` |
+| LED çıtası, delikleri ve üretilen 3D modeldeki yeri dolapla tutuyor | `packages/geometry/test`, `packages/exporters/test` |
 | Yerleştirmede parça parçaya ya da levha kenarına taşmıyor | `packages/nesting/test` |
 | G-code benzetimi: istenen derinlik, taşıma köprüleri, komşu parçaya dokunmama | `packages/exporters/test` |
 | DXF'ler bağımsız bir kütüphaneyle (ezdxf) hatasız açılıyor | CI |

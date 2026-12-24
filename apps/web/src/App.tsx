@@ -1,24 +1,28 @@
-import { cabinetOf, labels, problems, type Problem } from '@acik-dolap/planner';
+import { cabinetOf, find, isFree, labels, problems, wallLetter, walls, wallName, type Problem } from '@acik-dolap/planner';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { Scene } from './scene/Scene.tsx';
-import { view } from './scene/pick.ts';
+import { cancelDrag } from './drag.ts';
+import { DrawBar, Plan } from './plan/Plan.tsx';
 import { toLink } from './share.ts';
-import { useStore, type Tab } from './store.ts';
+import { useStore, type Drawer } from './store.ts';
 import { FileInput, HelpDialog, ProjectsDialog, StartDialog } from './ui/Dialogs.tsx';
+import { Overlay } from './ui/Overlay.tsx';
 import { Production, download, slug } from './ui/Production.tsx';
-import { ItemPanel, ModulePanel, RoomPanel, StylePanel } from './ui/panels.tsx';
+import { Icon, Tool } from './ui/icons.tsx';
+import { DRAWERS, Inspector } from './ui/panels.tsx';
+import { view } from './view.ts';
 
-const Inspect = lazy(() => import('./scene/Inspect.tsx').then((m) => ({ default: m.Inspect })));
-const TABS: [Tab, string][] = [['oda', 'Oda'], ['dolaplar', 'Dolaplar'], ['gorunum', 'Görünüm']];
+const Inspect = lazy(() => import('./scene/Inspect.tsx').then((m) => ({ default: m.Inspect }))), Scene = lazy(() => import('./scene/Scene.tsx').then((m) => ({ default: m.Scene })));
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const share = () => { const { project, say } = useStore.getState(); navigator.clipboard.writeText(toLink(project)).then(() => say('Bağlantı kopyalandı. Tasarım bağlantının içinde, sunucuya yazılmaz.'), () => say('Bağlantı kopyalanamadı. Tarayıcının pano iznini kontrol et.')); };
 function Menu() {
   const { project, set, say, begin, screen } = useStore(), file = useRef<HTMLInputElement>(null), box = useRef<HTMLDetailsElement>(null), run = (f: () => void) => () => { box.current!.open = false; f(); }, name = slug(project.name);
-  useEffect(() => { const f = (e: PointerEvent) => { if (box.current?.open && !box.current.contains(e.target as Node)) box.current.open = false; }; addEventListener('pointerdown', f); return () => removeEventListener('pointerdown', f); }, []);
+  useEffect(() => { const f = (e: PointerEvent) => { if (box.current?.open && !box.current.contains(e.target as Node)) box.current.open = false; }; addEventListener('pointerdown', f, true); return () => removeEventListener('pointerdown', f, true); }, []);
   return (
-    <details className="menu" ref={box} onKeyDown={(e) => { if (e.key === 'Escape') box.current!.open = false; }}><summary>Proje</summary><div>
+    <details className="menu" ref={box} onKeyDown={(e) => { if (e.key === 'Escape') box.current!.open = false; }}><summary aria-label="Proje menüsü" title="Proje menüsü"><Icon n="asagi" /></summary><div>
       <button onClick={run(() => set({ dialog: 'yeni' }))}>Yeni mutfak</button><button onClick={run(() => set({ dialog: 'projeler' }))}>Projelerim</button><hr />
       <button onClick={run(() => file.current!.click())}>Dosyadan aç</button><button onClick={run(() => download(`${name}.json`, JSON.stringify(project, null, 1), 'application/json'))}>Dosyaya kaydet</button><button onClick={run(() => begin({ ...structuredClone(project), name: `${project.name} kopyası`.slice(0, 80) }))}>Kopyasını aç</button><hr />
-      <button onClick={run(() => { navigator.clipboard.writeText(toLink(project)).then(() => say('Bağlantı kopyalandı. Tasarım bağlantının içinde, sunucuya yazılmaz.'), () => say('Bağlantı kopyalanamadı. Tarayıcının pano iznini kontrol et.')); })}>Paylaşım bağlantısını kopyala</button>
-      {screen === 'tasarim' && <button onClick={run(async () => { const b = await view.photo?.(); if (b) download(`${name}.png`, b, 'image/png'); else say('Görüntü alınamadı. Sahne yüklenince yeniden dene.'); })}>Görüntüyü indir (PNG)</button>}<hr />
+      <button onClick={run(share)}>Paylaşım bağlantısını kopyala</button>
+      {screen === 'tasarim' && <button onClick={run(async () => { set({ mode: 'uc', sel: undefined }); for (let k = 0; k < 40 && !view.photo; k++) await wait(100); await wait(350); const b = await view.photo?.(); if (b) download(`${name}.png`, b, 'image/png'); else say('Görüntü alınamadı. Sahne yüklenince yeniden dene.'); })}>3D görüntüyü indir (PNG)</button>}<hr />
       <button onClick={run(() => set({ dialog: 'yardim' }))}>Nasıl kullanılır?</button>
     </div><FileInput input={file} onDone={say} /></details>
   );
@@ -26,39 +30,59 @@ function Menu() {
 /** Yerleşim hataları, uyarılar ve tek tuşla tamamlanabilen öneriler */
 function Status({ all, count }: { all: Problem[]; count: number }) {
   const { set, complete } = useStore(), [list, setList] = useState(false), err = all.filter((q) => q.level === 'error'), rest = all.filter((q) => q.level !== 'error' && q.from === 'layout'), hint = rest.some((q) => q.level === 'hint'), show = [...err, ...rest];
-  if (!count) return <div className="durum"><span>Soldan bir dolap seç ya da <button className="bag" onClick={() => set({ dialog: 'doldur' })}>odayı otomatik doldur</button></span></div>;
   return (
-    <div className="durum">{list && show.length > 0 && <ul>{show.map((q, k) => <li key={k} className={q.level}><button onClick={() => set({ selected: q.item })}>{q.text}</button></li>)}{hint && !err.length && <li><button className="birincil" onClick={complete}>Boşlukları ve yanları tamamla</button></li>}</ul>}
-      {show.length ? <button className={err.length ? 'hata' : ''} aria-expanded={list} onClick={() => setList(!list)}>{err.length ? `${err.length} sorun var` : `${rest.length} öneri`}</button> : <span>{count} dolap, sorun yok</span>}</div>
+    <div className="durum" data-panel>{list && show.length > 0 && <ul>{show.map((q, k) => <li key={k} className={q.level}><button onClick={() => { set({ sel: q.item }); setList(false); }}>{q.text}</button></li>)}{hint && !err.length && <li><button className="birincil" onClick={() => { complete(); setList(false); }}>Boşlukları ve yanları tamamla</button></li>}</ul>}
+      {!count ? <span className="hap">Oda boş</span> : show.length ? <button className={`hap ${err.length ? 'hata' : ''}`} aria-expanded={list} onClick={() => setList(!list)}><i />{err.length ? `${err.length} sorun` : `${rest.length} öneri`}</button> : <span className="hap iyi"><i />{count} dolap, sorun yok</span>}</div>
+  );
+}
+function Look() {
+  const { mode, open, uppers, evening, set, project } = useStore(), uc = mode === 'uc';
+  return (
+    <div className="bakis" data-panel>
+      {uc && <div className="yuzler" role="group" aria-label="Duvara karşıdan bak">{walls(project.room).slice(0, 12).map((w) => <button key={w} title={`${wallName(w)}: karşıdan bak`} aria-label={`${wallName(w)}: karşıdan bak`} onClick={() => view.now?.look?.(w)}>{wallLetter(w)}</button>)}</div>}
+      <div className="grup">{uc && <Tool n="ic" label="Dolapların içini göster" on={open} onClick={() => set({ open: !open })} />}<Tool n="ust" label="Üst dolapları göster" on={uppers} onClick={() => set({ uppers: !uppers })} />{uc && <Tool n={evening ? 'ay' : 'gunes'} label="Akşam ışığı" on={evening} onClick={() => set({ evening: !evening })} />}</div>
+      <div className="grup"><Tool n="eksi" label="Uzaklaş" onClick={() => view.now?.zoom(1 / 1.35)} /><Tool n="sigdir" label="Odayı ekrana sığdır" onClick={() => view.now?.fit()} /><Tool n="arti" label="Yakınlaş" onClick={() => view.now?.zoom(1.35)} /></div>
+    </div>
+  );
+}
+const RAIL: [Drawer, string][] = [['oda', 'Oda'], ['dolap', 'Dolap'], ['cihaz', 'Cihaz'], ['stil', 'Stil']];
+function Design() {
+  const s = useStore(), { project: p, set, mode, drawer, sel, panel, draw, live } = s, all = useMemo(() => problems(p), [p]), q = find(p, sel), [seen, setSeen] = useState(mode === 'uc'), D = drawer && DRAWERS[drawer]; useEffect(() => { if (mode === 'uc') setSeen(true); }, [mode]);
+  return (
+    <main className={`tasarim ${live ? 'suruyor' : ''}`}>
+      {mode === 'plan' && <Plan />}{(seen || mode === 'uc') && <Suspense fallback={<p className="bekle orta2">3D sahne yükleniyor…</p>}><Scene shown={mode === 'uc'} /></Suspense>}<Overlay />
+      {!draw && <><nav className="ray" data-panel data-kenar="l" aria-label="Bölümler">{RAIL.map(([k, n]) => <button key={k} aria-pressed={drawer === k} onClick={() => set({ drawer: drawer === k ? undefined : k })}><Icon n={k} /><span>{n}</span></button>)}</nav>
+        {D && <aside className="cekmece" data-panel data-kenar="l" aria-label={D[0]}><header className="baslik"><h2>{D[0]}</h2><button className="yalin kare" aria-label="Bölümü kapat" onClick={() => set({ drawer: undefined })}><Icon n="kapat" /></button></header><div className="kay" key={drawer}>{D[1]()}</div></aside>}
+        {q && panel && <aside className="ayarlar" data-panel data-kenar="r" aria-label="Ayarlar"><Inspector /></aside>}
+        <Status all={all} count={p.items.filter((i) => !i.spec.space).length || p.items.length} /><Look /></>}
+      <DrawBar />
+    </main>
   );
 }
 export function App() {
-  const s = useStore(), { project: p, tab, plan, open, set, past, future, dialog } = s, all = useMemo(() => problems(p), [p]), item = p.items.find((i) => i.id === s.inspect), sel = p.items.find((i) => i.id === s.selected);
+  const s = useStore(), { project: p, set, past, future, dialog, mode } = s, item = p.items.find((i) => i.id === s.inspect), design = s.screen === 'tasarim';
   useEffect(() => { const t = useStore.getState().toast; if (t) useStore.getState().say(t); }, []);
   useEffect(() => { document.title = `${p.name || 'Mutfağım'} - Açık Dolap`; }, [p.name]);
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement, st = useStore.getState(); if (t.closest('input,select,textarea,dialog')) return; const m = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
-      if (m && k === 'z') { e.preventDefault(); if (e.shiftKey) st.redo(); else st.undo(); return; } if (m && k === 'y') { e.preventDefault(); st.redo(); return; }
-      if (st.screen !== 'tasarim' || !st.selected) return; const i = st.project.items.find((q) => q.id === st.selected); if (!i) return; const step = e.shiftKey ? 100 : 10;
-      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); st.remove(i.id); } else if (e.key === 'Escape') st.set({ selected: undefined }); else if (m && k === 'd') { e.preventDefault(); st.duplicate(i.id); } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); st.moveItem(i.id, i.x + (e.key === 'ArrowLeft' ? -step : step)); } else if (i.off !== undefined && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); st.moveItem(i.id, i.x, i.off + (e.key === 'ArrowUp' ? -step : step)); }
+      const t = e.target as HTMLElement, st = useStore.getState(); if (e.key === 'Escape' && cancelDrag()) { e.preventDefault(); return; } if (t.closest('input,select,textarea,dialog')) return; const m = e.metaKey || e.ctrlKey, k = e.key.toLowerCase(); if (st.live || st.draw) return;
+      if (m && k === 'z') { e.preventDefault(); if (e.shiftKey) st.redo(); else st.undo(); return; } if (m && k === 'y') { e.preventDefault(); st.redo(); return; } if (st.screen !== 'tasarim') return;
+      if (!m && k === 'p') return st.set({ mode: 'plan' }); if (!m && k === '3') return st.set({ mode: 'uc' }); const q = find(st.project, st.sel); if (!q) return;
+      if (e.key === 'Escape') return st.set({ sel: undefined }); if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); return st.remove(); } if (m && k === 'd') { e.preventDefault(); return st.duplicate(); } if (!m && k === 'r') return st.spin();
+      const step = e.shiftKey ? 100 : 10, dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0, dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0; if (!dx && !dy) return; e.preventDefault();
+      if (q.kind === 'item') { const i = q.v; if (isFree(i.wall)) st.moveItem(i.id, i.x + dx, i.off! + dy); else if (dx) st.moveItem(i.id, i.x + dx); else if (i.spec.mount === 'wall') st.edit((n) => { n.items.find((v) => v.id === i.id)!.z = Math.max(0, Math.min(n.room.h - i.spec.H, i.z - dy)); }); }
     };
     addEventListener('keydown', f); return () => removeEventListener('keydown', f);
   }, []);
+  const undo = <><Tool n="geri" label="Geri al (Ctrl Z)" disabled={!past.length} onClick={s.undo} /><Tool n="yinele" label="Yinele (Ctrl Y)" disabled={!future.length} onClick={s.redo} /></>;
   return (
     <div className={`uyg ekran-${s.screen}`}>
-      <header className="bas"><span className="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 5v21h18" fill="none" stroke="currentColor" strokeWidth="5" /><path d="M14 20 23 9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg>Açık Dolap</span>
-        <input className="proje" aria-label="Proje adı" value={p.name} maxLength={80} onChange={(e) => s.patch({ name: e.target.value })} /><Menu />
-        <div className="geri"><button aria-label="Geri al" title="Geri al" disabled={!past.length} onClick={s.undo}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3" /></svg></button><button aria-label="Yinele" title="Yinele" disabled={!future.length} onClick={s.redo}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 5 5-5 5M20 10H10a6 6 0 0 0 0 12h3" /></svg></button></div>
-        {s.unsaved && <span className="kayitsiz" role="alert">Tarayıcı kaydetmiyor. Çıkmadan dosyaya kaydet.</span>}
-        {s.screen === 'tasarim' && <button className="birincil" aria-label="Üretim dosyaları" onClick={() => set({ screen: 'uretim' })}>Üretim<span> dosyaları</span></button>}</header>
-      {s.screen === 'uretim' ? <Production /> : <main className={`tasarim ${sel ? 'secili' : ''}`}>
-        <div className="sol"><nav className="sekme">{TABS.map(([k, n]) => <button key={k} aria-pressed={tab === k} onClick={() => set({ tab: k })}>{n}</button>)}</nav><div className="kay">{tab === 'oda' ? <RoomPanel /> : tab === 'dolaplar' ? <ModulePanel /> : <StylePanel />}</div></div>
-        <div className="orta"><Scene />
-          <div className="gorunum"><button aria-pressed={!plan} onClick={() => set({ plan: false })}>3D</button><button aria-pressed={plan} onClick={() => set({ plan: true })}>Üstten</button><button aria-pressed={open} onClick={() => set({ open: !open })}>İçini göster</button></div>
-          <Status all={all} count={p.items.filter((i) => !i.spec.space).length || p.items.length} />
-        </div>
-        <ItemPanel /></main>}
+      <header className="ustcubuk">
+        <div className="hapgrup" data-panel data-kenar="t"><span className="logo" title="Açık Dolap"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 5v21h18" fill="none" stroke="currentColor" strokeWidth="5" /><path d="M14 20 23 9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg><b>Açık Dolap</b></span><input className="proje" aria-label="Proje adı" value={p.name} maxLength={80} onChange={(e) => s.patch({ name: e.target.value })} /><Menu /></div>
+        {design && <div className="hapgrup gecis" data-panel data-kenar="t" role="group" aria-label="Görünüm"><button aria-pressed={mode === 'plan'} onClick={() => set({ mode: 'plan' })}>Plan</button><button aria-pressed={mode === 'uc'} disabled={!!s.draw} onClick={() => set({ mode: 'uc' })}>3D</button></div>}
+        <div className="hapgrup sagda" data-panel data-kenar="t">{s.unsaved && <span className="kayitsiz" role="alert">Tarayıcı kaydetmiyor. Dosyaya kaydet.</span>}{undo}<Tool n="paylas" label="Paylaşım bağlantısını kopyala" onClick={share} />{design && <button className="birincil" onClick={() => set({ screen: 'uretim' })}>Üretim</button>}</div>
+      </header>
+      {design ? <Design /> : <Production />}
       {item && <Suspense><Inspect cabinet={cabinetOf(p, item.spec)} style={p.style} title={labels(p).get(item.id)!} onClose={() => set({ inspect: undefined })} /></Suspense>}
       {dialog === 'yeni' ? <StartDialog key="yeni" fill={false} /> : dialog === 'doldur' ? <StartDialog key="doldur" fill /> : dialog === 'projeler' ? <ProjectsDialog /> : dialog === 'yardim' ? <HelpDialog /> : null}
       <div className="bildirim" role="status">{s.toast && <p>{s.toast}</p>}</div>

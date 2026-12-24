@@ -12,7 +12,7 @@ export function Pick<T extends string | number>({ label, value, options, onChang
   return <div className="alan"><label htmlFor={id}>{label}</label><select id={id} value={value} onChange={(e) => onChange(options.find(([v]) => String(v) === e.target.value)![0])}>{options.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></div>;
 }
 export function Segment<T extends string | number | boolean>({ label, value, options, onChange }: { label: string; value: T; options: readonly (readonly [T, ReactNode])[]; onChange: (v: T) => void }) {
-  return <fieldset className="parcali"><legend>{label}</legend><div>{options.map(([v, n]) => <button key={String(v)} type="button" aria-pressed={v === value} onClick={() => onChange(v)}>{n}</button>)}</div></fieldset>;
+  return <fieldset className="parcali" {...(label ? {} : { 'aria-label': 'Seçim' })}>{label && <legend>{label}</legend>}<div>{options.map(([v, n]) => <button key={String(v)} type="button" aria-pressed={v === value} onClick={() => onChange(v)}>{n}</button>)}</div></fieldset>;
 }
 export function Stepper({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void }) {
   return <div className="alan"><span className="ad">{label}</span><span className="sayac"><button type="button" aria-label={`${label}: azalt`} disabled={value <= min} onClick={() => onChange(value - 1)}>−</button><output>{value}</output><button type="button" aria-label={`${label}: artır`} disabled={value >= max} onClick={() => onChange(value + 1)}>+</button></span></div>;

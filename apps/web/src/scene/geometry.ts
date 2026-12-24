@@ -1,4 +1,4 @@
-import { apply, axis, bodyOf, type Cabinet, type Instance, type Mat, type Part, type Vec3 } from '@acik-dolap/engine';
+import { apply, axis, bodyOf, type Cabinet, type Instance, type Mat, type Part, type Vec2, type Vec3 } from '@acik-dolap/engine';
 import { BufferAttribute, BufferGeometry, CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
 
 /** Kutuları tek geometride birleştirir: dolap başına birkaç çizim çağrısı yeter. */
@@ -16,6 +16,15 @@ export class Boxes {
     return this;
   }
   box(min: Vec3, max: Vec3) { return this.add([1, 0, 0, min[0], 0, 1, 0, min[1], 0, 0, 1, min[2]], [max[0] - min[0], max[1] - min[1], max[2] - min[2]]); }
+  /** Tabanı p olan dik cisim. u: desenin aktığı yön */
+  prism(p: Vec2[], z0: number, z1: number, u: Vec2 = [1, 0]) {
+    const turn = p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]!; return s + a[0] * b[1] - a[1] * b[0]; }, 0) > 0, q = turn ? p : [...p].reverse(), put = (v: Vec3, n: Vec3, a: number, b: number) => { this.pos.push(...v); this.nrm.push(...n); this.uv.push(a / 600, b / 1200); }, fl = (v: Vec2, z: number, n: number) => put([v[0], v[1], z], [0, 0, n], -v[0] * u[1] + v[1] * u[0], v[0] * u[0] + v[1] * u[1]);
+    for (let i = 1; i < q.length - 1; i++) { fl(q[0]!, z1, 1); fl(q[i]!, z1, 1); fl(q[i + 1]!, z1, 1); fl(q[0]!, z0, -1); fl(q[i + 1]!, z0, -1); fl(q[i]!, z0, -1); }
+    q.forEach((a, i) => { const b = q[(i + 1) % q.length]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n: Vec3 = [(b[1] - a[1]) / L, (a[0] - b[0]) / L, 0]; for (const [v, z, s] of [[a, z0, 0], [b, z0, L], [b, z1, L], [a, z0, 0], [b, z1, L], [a, z1, 0]] as const) put([v[0], v[1], z], n, z, s); this.edge.push(a[0], a[1], z0, b[0], b[1], z0, a[0], a[1], z1, b[0], b[1], z1, a[0], a[1], z0, a[0], a[1], z1); });
+    return this;
+  }
+  /** Dört köşeli yüzey; n yönüne bakar */
+  face(a: Vec3, b: Vec3, c: Vec3, d: Vec3, n: Vec3) { for (const v of [a, b, c, a, c, d]) { this.pos.push(...v); this.nrm.push(...n); this.uv.push(0, 0); } return this; }
   build() { const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(this.nrm), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(this.uv), 2)); g.computeBoundingSphere(); g.computeBoundingBox(); return g; }
   lines() { const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(this.edge), 3)); g.computeBoundingSphere(); return g; }
 }
@@ -58,4 +67,13 @@ export function woodTexture(): CanvasTexture {
   const c = document.createElement('canvas'); c.width = 512; c.height = 1024; const x = c.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, 512, 1024); let s = 9; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 150; i++) { const x0 = r() * 512, a = 2 + r() * 5, f = r() * 6, w = 0.6 + r() * 2.4; x.strokeStyle = `rgba(${70 + r() * 40},${40 + r() * 25},20,${0.05 + r() * 0.13})`; x.lineWidth = w; for (const o of [-512, 0, 512]) { x.beginPath(); for (let y = 0; y <= 1024; y += 32) { const q = x0 + o + Math.sin((y / 1024) * Math.PI * 2 + f) * a; if (y) x.lineTo(q, y); else x.moveTo(q, y); } x.stroke(); } }
   wood = new CanvasTexture(c); wood.wrapS = wood.wrapT = RepeatWrapping; wood.colorSpace = SRGBColorSpace; wood.anisotropy = 8; return wood;
+}
+const floors = new Map<string, CanvasTexture>();
+/** Zemin deseni: parke sıraları ya da 60×60 karo. Bir döşeme 2,4 × 2,4 m. */
+export function floorTexture(id: string, kind: 'parke' | 'karo' | 'duz', color: string, joint: string): CanvasTexture {
+  let t = floors.get(id); if (t) return t; const N = 1024, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d')!; x.fillStyle = color; x.fillRect(0, 0, N, N); let s = 5; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, shade = (a: number) => { x.fillStyle = a > 0 ? `rgba(255,255,255,${a})` : `rgba(20,12,4,${-a})`; };
+  if (kind === 'parke') { const rows = 16, h = N / rows; for (let i = 0; i < rows; i++) { let X = -r() * 400; while (X < N) { const w = 380 + r() * 240; for (const o of [0, X + w > N ? -N : 0]) { shade((r() - 0.5) * 0.16); x.fillRect(X + o, i * h, w, h); } x.globalAlpha = 0.55; x.fillStyle = joint; x.fillRect(X, i * h, 1.6, h); x.globalAlpha = 1; for (let q = 0; q < 7; q++) { x.strokeStyle = `rgba(60,36,12,${0.03 + r() * 0.05})`; x.beginPath(); const y = i * h + r() * h; x.moveTo(X, y); x.lineTo(X + w, y + (r() - 0.5) * 5); x.stroke(); } X += w; } x.globalAlpha = 0.6; x.fillStyle = joint; x.fillRect(0, i * h, N, 1.6); x.globalAlpha = 1; } }
+  else if (kind === 'karo') { const n = 4, h = N / n; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { shade((r() - 0.5) * 0.07); x.fillRect(i * h, j * h, h, h); } x.fillStyle = joint; for (let i = 0; i < n; i++) { x.fillRect(i * h, 0, 3, N); x.fillRect(0, i * h, N, 3); } }
+  else for (let i = 0; i < 2600; i++) { shade((r() - 0.5) * 0.05); const q = 4 + r() * 60; x.beginPath(); x.arc(r() * N, r() * N, q, 0, 7); x.fill(); }
+  t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping; t.repeat.set(1 / 2400, 1 / 2400); t.colorSpace = SRGBColorSpace; t.anisotropy = 8; floors.set(id, t); return t;
 }

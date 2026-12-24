@@ -2,6 +2,7 @@ import { Builder, carcass, panelDepth, panelWidth, type CarcassInput, type Horiz
 import { nearestSpot } from './conflicts.ts';
 import { CUP_SCREWS, DEFAULT_FITTINGS, FRONT, HANDLE, HANDLE_NAMES, HINGE, LEG, SHELF_PIN, hingeCount, hingeHeights, slideFor } from './hardware.ts';
 import { FRONT_RAIL, JOINT, derived, hole } from './joint.ts';
+import { LIGHT, lightSpots } from './light.ts';
 import { frame, move, mul } from './mat.ts';
 import { check } from './rules.ts';
 import { buildSpace } from './space.ts';
@@ -56,6 +57,11 @@ export function buildCabinet(spec: CabinetSpec, mat: Material = DEFAULT_MATERIAL
     const holes = spec.mount === 'base' ? [45, U - 45].flatMap((x) => [110, L - 110].flatMap((y) => [hole('Tezgâh vidası yuvası', x, y, 10, 12), hole('Tezgâh deliği', x, y, 4.5, t, true)])) : [];
     hs.push({ id: 'ust', name: 'Üst panel', z: H - lip - t, face: 'down', ops: holes });
     if (spec.mount === 'base') need('vida-tezgah', 'Tezgâh vidası 4×30, havşa baş', 4, 'adet', 'Birleşim vidasıyla aynı');
+  }
+  if (wall && spec.light) {
+    // köşebentler alttan bu deliklere vidalanır: delik içeriden açılır, altta köşebendin arkasında kalır
+    const at = lightSpots(spec, mat); hs[0]!.ops = at.map((x) => hole('Çıta köşebendi deliği', x - cov.left - derived(t).xc, tFront + LIGHT.leg - 0.1, 3, t, true));
+    need('kosebent-cita', 'Köşebent 30×30', at.length, 'adet', 'LED çıtasını dolabın altına bağlar');
   }
   const backOps: Op[] = [];
   if (wall) for (const x of [100, U - 100]) for (const z of [75, H - 75]) backOps.push(hole('Duvar deliği', x, z, 10, t, true));
@@ -168,7 +174,7 @@ export function buildCabinet(spec: CabinetSpec, mat: Material = DEFAULT_MATERIAL
   const parts = numbered(b.list());
   return { spec, mat, parts, instances: b.instances, screws: b.screws, ghosts, hardware: [...hw.values()], notices: check(body, mat, zones, parts), subs };
 }
-const ORDER: Part['role'][] = ['side', 'horizontal', 'back', 'shelf', 'door', 'fixed-front', 'drawer-front', 'drawer-side', 'drawer-end', 'drawer-bottom', 'cover', 'filler', 'plinth'];
+const ORDER: Part['role'][] = ['side', 'horizontal', 'back', 'shelf', 'door', 'fixed-front', 'drawer-front', 'drawer-side', 'drawer-end', 'drawer-bottom', 'cover', 'filler', 'plinth', 'light'];
 /** Parçaları montaj sırasına dizer ve numaralar */
 export function numbered(parts: Part[]): Part[] {
   parts.sort((p, q) => ORDER.indexOf(p.role) - ORDER.indexOf(q.role)); parts.forEach((p, i) => (p.code = String(i + 1)));

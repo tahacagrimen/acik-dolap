@@ -53,7 +53,7 @@ class Doc {
       else {
         const size = q.size * k * MM, bold = q.bold ?? false, W = this.width(q.t, size, bold), X = q.at[0] * k + ox, Y = q.at[1] * k + oy, back = q.align === 'left' ? 0 : q.align === 'right' ? W : W / 2;
         if (q.box) this.rect(X - back - 0.4, Y - (size * 0.8) / MM, W + 0.8, (size * 1.02) / MM, q.box);
-        if (q.up) this.page.drawText(q.t, { x: X * MM, y: this.y(Y + back), size, font: bold ? this.b : this.r, color: hex(q.color ?? INK), rotate: degrees(90) }); else this.text(X - back, Y, q.t, size, { bold, color: q.color ?? INK });
+        if (q.rot) { const a = (q.rot * Math.PI) / 180; this.page.drawText(q.t, { x: (X - back * Math.cos(a)) * MM, y: this.y(Y + back * Math.sin(a)), size, font: bold ? this.b : this.r, color: hex(q.color ?? INK), rotate: degrees(q.rot) }); } else this.text(X - back, Y, q.t, size, { bold, color: q.color ?? INK });
       }
     }
   }
@@ -102,16 +102,17 @@ export function installSteps(r: Production): [string, string][] {
   if (up.length) o.push(['Önce üst dolapları as', `Alt kenar çizgisi yerden ${zs.join(' ve ')} mm. Alttaki dolaplar yokken duvara daha rahat yaklaşırsın. En az iki kişi çalışın.`]);
   if (has((i) => i.spec.type === 'corner')) o.push(['Köşe dolabından başla', 'Köşedeki dolabı yerine koy, terazile, sonra iki yana doğru ilerle. Köşedeki payı değiştirme: kapak ve kulp o boşlukta açılır.']); else if (low.length) o.push(['Alt dolapları yerleştir', 'Bir uçtan başla. Her dolabı ayaklarını çevirerek çizgiye ve teraziye getir.']);
   if (r.hardware.some((h) => h.key === 'vida-komsu')) o.push(['Yan yana dolapları bağla', 'Ön kenarları mengeneyle aynı hizada sıkıştır. İçeriden, menteşe ve ray olmayan yerlerden 3 mm uçla ön delik aç ve dört tane 4×30 vida sık. İki yan panelin toplamı 36 mm olduğundan vida dışarı çıkmaz.']);
+  if (r.hardware.some((h) => h.key === 'led-serit')) o.push(['LED çıtasını tak', 'Köşebentleri çıtanın (LED) arkasındaki deliklere vidala. Çıtayı dolabın altına, gövdenin ön hizasına tut. Köşebentlerin öteki kolunu alttan, alt paneldeki küçük deliklere vidala; vida 15 mm’yi geçmesin. LED profilini çıtanın hemen arkasına yapıştır. Trafoyu ve şebeke bağlantısını elektrikçiye yaptır.']);
   if (has((i) => i.off !== undefined)) o.push(['Adayı zemine sabitle', 'Her dolabı iki köşebentle zemine bağla. Delmeden önce yerden ısıtma ve tesisat hattı olmadığından emin ol.']);
   if (has((i) => i.spec.space === 'filler')) o.push(['Dolgu parçalarını tak', 'K harfli parçalar duvarla dolap arasını kapatır. Duvar eğriyse boşluğu üstten ve alttan ölç, parçayı duvara bakan kenarından ona göre kes. Köşebentle içeriden yanındaki dolaba bağla.']);
   if (r.worktop.length) o.push(['Tezgâhı koy', `Tezgâhçıya yerleşim planındaki ölçülü tezgâh sayfasını ver. ${top} mm tezgâhı dolapların üstüne koy, içeriden yukarı doğru vidala. ${r.worktop.some((t) => t.cuts.length) ? 'Evye ve ocak deliğini cihazın kendi şablonuyla açtır, kesilen kenarı silikonla kapat.' : ''}`.trim()]);
   if (has((i) => !!i.spec.space && i.spec.space !== 'filler') || has((i) => !!i.spec.hob || i.spec.zones.some((z) => z.kind === 'oven' || z.kind === 'fridge'))) o.push(['Cihazları bağlat', 'Elektrik, gaz ve su bağlantısını yetkili kişi yapsın. Havalandırma boşluğu ve ocak üstü mesafe için cihazın kılavuzuna uy.']);
-  if (low.length) o.push(['Çekmece, kapak ve bazayı tak', 'Kapakları en son tak ve aralarını 3 mm’ye ayarla. Bazaları (BZ) ayaklara klipsle; zemine 3 mm boşluk kalır.']);
+  if (low.length) o.push(['Çekmece, kapak ve bazayı tak', `Kapakları en son tak ve aralarını 3 mm’ye ayarla. Bazaları (BZ) ayaklara klipsle; zemine 3 mm boşluk kalır.${r.angled ? ' Dik olmayan köşede bazanın ucunu yerinde açılı kes.' : ''}`]);
   return o;
 }
 export async function guidePdf(r: Production, f: Fonts) {
   const d = await Doc.create(f, 'Montaj kılavuzu', r.project.name);
-  d.add(); d.text(12, 32, r.project.name, 26, { bold: true }); let y = d.para(12, 42, 180, 'Her parçanın etiketinde D3-2 gibi bir numara var: 3 numaralı dolabın 2 numaralı parçası. C cihaz yerini, K dolgu parçasını, BZ bazayı gösterir. Dolapları sırayla kur; bir dolabın bütün parçalarını ayırmadan başlama.', 10.5) + 4;
+  d.add(); d.text(12, 32, r.project.name, 26, { bold: true }); let y = d.para(12, 42, 180, 'Her parçanın etiketinde D3-2 gibi bir numara var: 3 numaralı dolabın 2 numaralı parçası. C cihaz yerini, K dolgu parçasını, BZ bazayı, LED ışık çıtasını gösterir. Dolapları sırayla kur; bir dolabın bütün parçalarını ayırmadan başlama.', 10.5) + 4;
   d.text(12, y, 'Gereken alet', 12, { bold: true }); y = d.para(12, y + 6, 180, 'Yıldız tornavida, ucu en az 90 mm. Dolap duvara asılacaksa ayrıca matkap, su terazisi ve ikinci bir kişi.', 10) + 3; d.text(12, y, 'Bilmen gereken üç şey', 12, { bold: true }); y += 6;
   for (const t of ['Kanallı ve delikli yüz her zaman dolabın içine bakar.', 'Bağlantı vidası tek tiptir: 4×30, havşa baş. Daha uzunu dış yüzü patlatır.', 'Vida kanala yatırılır; açıyı kanal verir. Baş, kanalın dibine oturunca dur.']) y = d.para(16, y, 176, `•  ${t}`, 10);
   y += 6; d.table([['Dolap', 'Tip', 'Ölçü (G × D × Y)', 'Parça', 'Vida'], ...r.cabinets.filter((c) => c.cabinet.instances.length && !c.item.spec.space).map((c): Cell[] => [c.label, moduleDef(c.item.spec.type).name, `${c.item.spec.W} × ${c.item.spec.D} × ${c.item.spec.H}`, c.cabinet.instances.length, c.cabinet.screws.length])], [22, 74, 48, 22, 20], y, { size: 9 });
