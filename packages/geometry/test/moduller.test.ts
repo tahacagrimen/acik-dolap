@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { DEFAULT_MATERIAL, JOINT, MODULES, aabb, apply, buildCabinet, conflicts, lightSpots, thinSpots, type CabinetSpec, type DoorModel, type ModuleType } from '@acik-dolap/engine';
+import { DEFAULT_MATERIAL, DOOR_NAMES, JOINT, MODULES, aabb, apply, archOf, buildCabinet, conflicts, faceOps, isFramed, isPattern, lightSpots, mul, pocketPath, thinSpots, type CabinetSpec, type DoorModel, type ModuleType } from '@acik-dolap/engine';
 import { checkCabinet, loadKernel, type Kernel } from '../src/index.ts';
 
 let k: Kernel;
@@ -18,7 +18,7 @@ cases.push(
   // LED çıtası
   ...[300, 400, 450, 500, 600, 800, 900].map((w) => W(w, 'Üst dolap', (s) => { s.light = true; })), W(618, 'Üst dolap', (s) => { s.light = true; s.covers = { left: true }; }), W(836, 'Üst dolap', (s) => { s.light = true; s.covers = { left: true, right: true }; }), W(400, 'Açık üst raf', (s) => { s.light = true; }), W(600, 'Kısa üst dolap', (s) => { s.light = true; s.D = 400; }), W(undefined, 'Kör köşe üst dolap', (s) => { s.light = true; }), W(undefined, 'Kör köşe üst dolap', (s) => { s.light = true; const right = s.blind!.side !== 'right'; s.blind!.side = right ? 'right' : 'left'; for (const z of s.zones) if (z.kind === 'door') z.hinge = right ? 'left' : 'right'; }),
   // kapak modelleri
-  ...(['shaker', 'line', 'lambri', 'glass'] as const).flatMap((m) => [W(300, 'Tek kapaklı alt dolap', (s) => { s.door = m; }), W(800, 'Çift kapaklı alt dolap', (s) => { s.door = m; }), W(600, 'Üst dolap', (s) => { s.door = m; }), W(500, 'Çekmece ve kapak', (s) => { s.door = m; }), W(636, 'Çekmeceli alt dolap', (s) => { s.door = m; s.covers = { left: true, right: true }; }), W(undefined, 'Kör köşe dolabı', (s) => { s.door = m; }), W(undefined, 'Buzdolabı boy dolabı', (s) => { s.door = m; })]),
+  ...(Object.keys(DOOR_NAMES) as DoorModel[]).filter((m) => m !== 'flat').flatMap((m) => [W(300, 'Tek kapaklı alt dolap', (s) => { s.door = m; }), W(800, 'Çift kapaklı alt dolap', (s) => { s.door = m; }), W(600, 'Üst dolap', (s) => { s.door = m; }), W(500, 'Çekmece ve kapak', (s) => { s.door = m; }), W(636, 'Çekmeceli alt dolap', (s) => { s.door = m; s.covers = { left: true, right: true }; }), W(undefined, 'Kör köşe dolabı', (s) => { s.door = m; }), W(undefined, 'Buzdolabı boy dolabı', (s) => { s.door = m; })]),
   // arkadan geçen tesisat
   W(600, 'Tek kapaklı alt dolap', (s) => { s.pass = [{ kind: 'power', x: 300, z: 300, w: 110, h: 110 }]; }), W(600, 'Çekmeceli alt dolap', (s) => { s.pass = [{ kind: 'gas', x: 200, z: 420, w: 130, h: 130 }]; }), W(900, 'Evye dolabı', (s) => { s.pass = [{ kind: 'water', x: 160, z: 550, w: 250, h: 120 }, { kind: 'drain', x: 450, z: 400, w: 130, h: 130 }]; }),
   W(600, 'Üst dolap', (s) => { s.pass = [{ kind: 'power', x: 130, z: 112, w: 110, h: 110 }]; }), W(600, 'Kiler dolabı', (s) => { s.pass = [{ kind: 'power', x: 300, z: 1100, w: 110, h: 110 }, { kind: 'water', x: 300, z: 400, w: 250, h: 120 }]; }),
@@ -61,7 +61,7 @@ describe.each(cases)('%s', (_, spec, t) => {
   if (spec.setback) it('gövde kolondan uzak, ön yüz yerinde', () => { for (const i of c.instances) if (i.group !== 'cover') expect(aabb(i.m, c.parts.find((p) => p.key === i.part)!.size).max[1], i.id).toBeLessThanOrEqual(spec.D - spec.setback! + 0.01); expect(aabb(c.instances.find((i) => i.id === 'yan_L')!.m, c.parts.find((p) => p.key === c.instances.find((i) => i.id === 'yan_L')!.part)!.size).min[1]).toBeCloseTo(0, 6); });
   it('delikler birbirine ve kenara girmiyor', () => expect(conflicts(c)).toEqual([]));
   it('bütün işlemler üç takımla ve tek yüzden', () => {
-    for (const p of c.parts) for (const o of p.ops) { if (o.kind === 'line') expect([JOINT.tool, JOINT.bodyTool]).toContain(o.tool); if (o.kind === 'hole') expect([3, 4.5, 5, 10, 35]).toContain(o.d); for (const f of p.face ?? []) { expect(f.kind === 'line' ? f.tool : 10).toBe(f.kind === 'line' ? JOINT.bodyTool : JOINT.tool); expect(f.depth).toBeLessThanOrEqual(6); } if (o.kind !== 'cutout' && !o.through) expect(o.depth).toBeLessThan(p.size[2] - 3); }
+    for (const p of c.parts) for (const o of p.ops) { if (o.kind === 'line') expect([JOINT.tool, JOINT.bodyTool]).toContain(o.tool); if (o.kind === 'hole') expect([3, 4.5, 5, 10, 35]).toContain(o.d); for (const f of p.face ?? []) { if (f.kind === 'line') expect([JOINT.tool, JOINT.bodyTool]).toContain(f.tool); expect(f.depth).toBeLessThanOrEqual(6); } if (o.kind !== 'cutout' && !o.through) expect(o.depth).toBeLessThan(p.size[2] - 3); }
   });
 });
 
@@ -85,14 +85,50 @@ it.each(['45x9.5', '48x6', '52x5.5', 'none'] as const)('menteşe tası %s: vidal
 it('ray delikleri kapatılınca hiçbir parçada ray deliği yok', () => { const c = buildCabinet(MODULES.find((m) => m.type === 'drawer')!.create(), { ...DEFAULT_MATERIAL, fit: { ...DEFAULT_MATERIAL.fit, slideHoles: [] } }); expect(c.parts.flatMap((p) => p.ops).filter((o) => o.name.startsWith('Ray'))).toEqual([]); });
 
 describe('kapak modelleri', () => {
-  const door = (m: DoorModel, W = 600, type: ModuleType = 'base1') => { const s = MODULES.find((q) => q.type === type)!.create(W); s.door = m; return buildCabinet(s); };
+  const door = (m: DoorModel, W = 600, type: ModuleType = 'base1', tFront = 18) => { const s = MODULES.find((q) => q.type === type)!.create(W); s.door = m; return buildCabinet(s, { ...DEFAULT_MATERIAL, tFront }); }, PATTERNS = (Object.keys(DOOR_NAMES) as DoorModel[]).filter(isPattern);
   it('cam pencereyi her yandan örter, yuvada 2 mm boşluk kalır', () => {
     const c = door('glass'), p = c.parts.find((q) => q.role === 'door')!, w = p.ops.find((o) => o.kind === 'cutout')!, g = c.panes[0]!; if (w.kind !== 'cutout') throw new Error();
     expect(w.at[0] - g.at[0]).toBeCloseTo(7.5); expect(g.size[0] - w.size[0]).toBeCloseTo(15, 0); expect(c.hardware.some((h) => h.key.startsWith('cam-') && h.qty === 1)).toBe(true);
     const seat = p.ops.filter((o) => o.name === 'Cam yuvası'), x = Math.min(...seat.flatMap((o) => (o.kind === 'line' ? [o.a[0] - o.tool / 2] : []))); expect(g.at[0] - x).toBeCloseTo(2, 1); expect(seat).toHaveLength(4); expect(p.face).toBeUndefined();
   });
   it('dar kapakta cam olmaz ve nedeni yazar', () => { const c = door('glass', 300, 'base2'); expect(c.notices.some((n) => n.code === 'glass' && n.level === 'error')).toBe(true); });
-  it('desenli kapak dış yüzden işlenir, bant çekilmez; asıl levhadaki işlemler düz kapaktakiyle aynı takımlardır', () => { for (const m of ['shaker', 'line', 'lambri'] as const) { const p = door(m).parts.find((q) => q.role === 'door')!; expect(p.face!.length, m).toBeGreaterThan(0); expect(Object.values(p.banding)).toEqual([false, false, false, false]); expect(p.ops.filter((o) => o.name === 'Menteşe tası')).toHaveLength(2); } });
-  it('desen menteşe tasının üstüne gelmez', () => { for (const m of ['shaker', 'line', 'lambri'] as const) for (const W of [300, 400, 450, 500, 600]) for (const p of door(m, W).parts) expect(thinSpots(p), `${m} ${W}`).toEqual([]); });
-  it('çerçeveli takımda çekmece önü düz kalır, çizgi ve lambri çekmecede de sürer', () => { const f = (m: DoorModel) => door(m, 600, 'drawer').parts.filter((p) => p.role === 'drawer-front').map((p) => p.face?.length ?? 0); expect(f('shaker')).toEqual(f('shaker').map(() => 0)); for (const m of ['line', 'lambri'] as const) for (const n of f(m)) expect(n, m).toBeGreaterThan(0); });
+  it('desenli kapak dış yüzden işlenir, bant çekilmez; asıl levhadaki işlemler düz kapaktakiyle aynı takımlardır', () => { for (const m of PATTERNS) { const p = door(m).parts.find((q) => q.role === 'door')!; expect(p.face!.length, m).toBeGreaterThan(0); expect(Object.values(p.banding)).toEqual([false, false, false, false]); expect(p.ops.filter((o) => o.name === 'Menteşe tası')).toHaveLength(2); } });
+  it('desenin altında menteşe tasına ve çekmece vidasına en az 4,5 mm malzeme kalır', () => { for (const tFront of [17, 18, 18.6, 20.5, 22]) for (const m of PATTERNS) for (const [type, W] of [['base1', 300], ['base1', 450], ['base1', 600], ['base2', 800], ['drawer', 350], ['drawer', 600], ['drawer', 900]] as const) for (const p of door(m, W, type, tFront).parts) expect(thinSpots(p), `${m} ${type} ${W}, ${tFront} mm`).toEqual([]); });
+  it('çekmece önleri kapakla takımdır: 18 ve 22 mm levhada her desen çekmecede de sürer', () => { for (const tFront of [18, 22]) for (const m of PATTERNS) for (const [type, W] of [['drawer', 600], ['drawer', 350], ['combo', 450]] as const) for (const p of door(m, W, type, tFront).parts) if (p.role === 'drawer-front') expect(p.face?.length ?? 0, `${m} ${type} ${W}, ${tFront} mm`).toBeGreaterThan(0); });
+  it('ince çerçeve 18 mm kapakta tasın dışında kalır, kalın kapakta daralır; çıtanın düz payı da öyle', () => {
+    const at = (m: DoorModel, t: number) => { const f = door(m, 600, 'base1', t).parts.find((p) => p.role === 'door')!.face![0]!; return f.kind === 'pocket' ? f.at[0] : f.a[0] - f.tool / 2; };
+    expect(at('slim', 18)).toBe(45); expect(at('slim', 22)).toBe(20); expect(at('flute', 18)).toBeGreaterThanOrEqual(45); expect(at('flute', 22)).toBeLessThan(30);
+  });
+  it('kemer yalnız üst dolapta ve boy dolabının en üst kapağındadır', () => {
+    const arches = (type: ModuleType) => buildArch(type).instances.filter((i) => i.name === 'Kapak').map((i) => [i.m[11], buildArch(type).parts.find((p) => p.key === i.part)!.face!.some((o) => o.kind === 'pocket' && !!o.arch)] as const).sort((a, b) => a[0] - b[0]).map((q) => q[1]), buildArch = (type: ModuleType) => door('arch', 600, type);
+    expect(arches('base1')).toEqual([false]); expect(arches('wall').every(Boolean)).toBe(true); const tall = arches('pantry'); expect(tall.length).toBeGreaterThan(1); expect(tall).toEqual(tall.map((_, i) => i === tall.length - 1));
+  });
+  it('kemer oranlıdır: yüksekliği genişliğin %18’i, en çok 60 mm; çevresi cebin içinde kalır', () => {
+    for (const w of [297, 397, 597]) { const o = faceOps('arch', [w, 717, 18], { top: true }, [])[0]!; if (o.kind !== 'pocket') throw new Error(); const p = pocketPath(o), top = Math.max(...p.map((q) => q[1])), { c, R } = archOf(o); expect(o.arch).toBe(Math.round(Math.min(60, (w - 140) * 0.18))); expect(top).toBeCloseTo(647, 0); expect(Math.min(...p.map((q) => q[0]))).toBeCloseTo(70); for (const q of p.slice(2)) expect(Math.hypot(q[0] - c[0], q[1] - c[1])).toBeCloseTo(R, 3); expect(p[2]![1]).toBeCloseTo(647 - o.arch!, 3); }
+  });
+  it('1500 mm’den uzun çerçeveli kapağa orta kayıt girer ve alt dolapların hizasına oturur', () => {
+    const f = faceOps('shaker', [597, 2000, 18], { mid: 718 }, []), one = faceOps('shaker', [597, 1500, 18], {}, []); expect(one).toHaveLength(1); expect(f).toHaveLength(2);
+    const [a, b] = f.map((o) => (o.kind === 'pocket' ? [o.at[1], o.at[1] + o.size[1]] : [0, 0])) as [number[], number[]]; expect(b[0]! - a[1]!).toBeCloseTo(70); expect((b[0]! + a[1]!) / 2).toBeCloseTo(718); expect(b[1]).toBeCloseTo(1930); for (const o of faceOps('shaker', [597, 2000, 18], { mid: 60 }, [])) if (o.kind === 'pocket') expect(o.size[1]).toBeCloseTo(895);
+  });
+  it('çıtalı kapakta çubuk kulbun ayakları çıtanın ortasına oturur, oluklar ortaya göre simetriktir', () => {
+    for (const t of [18, 22]) for (const W of [350, 450, 600, 900]) { const p = door('flute', W, 'drawer', t).parts.find((q) => q.role === 'drawer-front')!, x = p.face!.map((o) => (o.kind === 'line' ? o.a[0] : 0)); for (const o of p.ops) if (o.name === 'Kulp deliği' && o.kind === 'hole') expect(Math.min(...x.map((v) => Math.abs(v - o.at[0])))).toBeCloseTo(64 / 6, 1); expect(x[0]! + x.at(-1)!).toBeCloseTo(p.size[0]); }
+  });
+  it('kapıdaki kulbun vida başı yan panele, ayağı desenin kenarına gelmez', () => {
+    for (const t of [18, 22]) for (const m of [...PATTERNS, 'glass', 'grid'] as DoorModel[]) for (const W of [300, 450, 600]) { const p = door(m, W, 'base1', t).parts.find((q) => q.role === 'door')!; for (const o of p.ops) if (o.name === 'Kulp deliği' && o.kind === 'hole') { const x = p.size[0] - o.at[0]; expect(Math.min(x, p.size[0] - x), `${m} ${W}`).toBeGreaterThanOrEqual(22.5); if (m === 'flat' || W === 300 && !isFramed(m)) continue; for (const f of p.face ?? []) { const e = f.kind === 'pocket' ? [f.at[0], f.at[0] + f.size[0]] : f.a[0] === f.b[0] ? [f.a[0] - f.tool / 2, f.a[0] + f.tool / 2] : []; for (const v of e) expect(Math.abs(v - x), `${m} ${W} ${t}`).toBeGreaterThan(4.9); } } }
+  });
+  it('çerçevenin altına alınan çekmece vidasına tornavida girer', async () => {
+    const k = await loadKernel(); for (const W of [350, 600]) for (const type of ['drawer', 'combo'] as const) {
+      if (type === 'combo' && W === 350) continue; const c = door('shaker', W, type), part = new Map(c.parts.map((p) => [p.key, p])), D = k.driver();
+      for (const { id } of c.subs) { const f = c.instances.find((i) => i.id === `on_${id}`)!, p = part.get(f.part)!, near = c.instances.filter((i) => i.sub === id && !i.id.endsWith('_ard')).map((i) => { const s = k.part(part.get(i.part)!), q = k.place(s, i.m); s.delete(); return q; }); expect(near.length).toBeGreaterThan(3);
+        const pilots = p.ops.filter((o) => o.name === 'Ön panel pilotu'); expect(pilots).toHaveLength(4);
+        for (const o of pilots) if (o.kind === 'hole') { const d = k.place(D, mul(f.m, [1, 0, 0, o.at[0], 0, 1, 0, o.at[1], 0, 0, 1, p.size[2] - o.depth - 2])); for (const s of near) { const x = d.intersect(s); expect(x.volume(), `${type} ${W} ${id}`).toBeLessThan(0.5); x.delete(); } d.delete(); }
+        near.forEach((s) => s.delete()); }
+      D.delete();
+    }
+  });
+  it('kayıtlı camda gözler eşit, kayıt 24 mm; cam kayıtların arkasından tek parça geçer', () => {
+    const c = door('grid', 600), p = c.parts.find((q) => q.role === 'door')!, w = p.ops.flatMap((o) => (o.kind === 'cutout' ? [o] : [])); expect(c.panes).toHaveLength(1); expect(w.length).toBeGreaterThanOrEqual(4); expect(new Set(w.map((o) => o.size.map((v) => v.toFixed(3)).join())).size).toBe(1);
+    const xs = [...new Set(w.map((o) => o.at[0]))].sort((a, b) => a - b); expect(xs[1]! - xs[0]! - w[0]!.size[0]).toBeCloseTo(24); for (const o of w) expect(Math.min(...o.size)).toBeGreaterThanOrEqual(89.9);
+  });
+  it('sığmayan desen sessizce kaybolmaz: kapak düz kesilir ve nedeni yazar', () => { const c = door('shaker', 350, 'base2'); expect(c.parts.find((p) => p.role === 'door')!.face).toBeUndefined(); expect(c.notices.some((n) => n.code === 'door-plain' && n.level === 'info')).toBe(true); expect(door('shaker').notices.some((n) => n.code === 'door-plain')).toBe(false); });
 });

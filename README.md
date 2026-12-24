@@ -17,14 +17,14 @@ Mutfağını tarayıcıda 3D tasarla, dolapların CNC dosyalarını al. Ücretsi
 5. **LED çıtası:** üst dolapların altına, ışığı gözden saklayan çıta tek tuşla gelir. Kesim listesine, montaj kılavuzuna ve satın almaya da girer; akşam ışığında nasıl görüneceği 3D'de belli olur.
 6. **Denetim:** çakışmayı, dar geçişi, ocak üstü mesafeyi ve kapı önünü söyler. Kalan boşlukları ve açık yanları tek tuşla tamamlar.
 7. **Tesisat ve kolon:** su, gider, priz ve gaz çıkışını duvara koy; önüne gelen dolabın arkalığında yeri açılır, raf ve çekmece ona göre kısalır. Kolonun ya da borunun önündeki alt dolabın gövdesi sığlaşır, ön yüz ve tezgâh sırada kalır. Hepsi kesim dosyasına hazır girer.
-8. **Kapak modelleri:** düz, çerçeveli, çizgili, lambri ve camlı. Bütün mutfağa, yalnız üst dolaplara cam olarak ya da tek dolaba seçilir. Camlı kapağın penceresi ve cam yuvası CNC'de açılır, camın ölçüsü satın alma listesine yazılır.
+8. **On iki kapak modeli:** düz, çizgili, çerçeveli, ince çerçeveli, kademeli, kemerli, lambri, dar lambri, çıtalı, çerçeveli lambri, camlı ve kayıtlı cam. Bütün mutfağa, yalnız üst dolaplara cam olarak ya da tek dolaba seçilir; çekmece önü kapağın takımı olur. Ölçüler üretici çizimlerinden derlendi: [kapak araştırması](docs/kapak-arastirmasi.md). Camlı kapağın penceresi ve cam yuvası CNC'de açılır, camın ölçüsü satın alma listesine yazılır.
 9. **Stil:** kapak, gövde, tezgâh, tezgâh arası, zemin ve duvar rengi; üst dolaplara ya da tek bir dolaba ayrı kapak rengi; kulp; ayak yüksekliği; kendi menteşenin ve rayının ölçüsü.
 10. **Üretim:** bütün mutfağı ya da seçtiğin dolapları levhalara yerleştirir, tek tuşla ZIP indirir. Önceki işten kalan parçaları yazarsan önce onları kullanır; bu işten ne artacağını da söyler.
 11. **Kendi frezene göre G-code:** bilenmiş ya da 8 mm frezenin gerçek çapını yaz, takım yolu ona göre açılır. Deneme köşesinde ölçtüğün yuva genişliğinden çapı kendisi de bulur.
 12. **Atölye paketi:** CNC'n yoksa çizimleri, listeleri ve atölyenin okuyacağı notu tek ZIP olarak gönder. Fiyatların ve oda planın pakete girmez.
 13. **3D kurulum:** her dolabın kurulumu adım adım, hareketli olarak izlenir. Parçanın etiketindeki QR'ı telefonla okut, o dolabın kurulumu açılsın ve elindeki parça işaretlensin.
 
-![Kapak modeli seçimi: altta çerçeveli, üstte camlı kapaklar; tesisat borusunun önündeki alt dolap sığ kesilir, ön yüzü sırada kalır](docs/img/kapaklar.jpg)
+![Kapak modeli seçimi: altta çerçeveli lambri, üstte kayıtlı camlı kapaklar; tesisat borusunun önündeki alt dolap sığ kesilir, ön yüzü sırada kalır](docs/img/kapaklar.jpg)
 
 ![Evye dolabının parçaları: arkalıkta su ve gider için CNC'nin açtığı yer](docs/img/tesisat.jpg)
 
@@ -61,7 +61,7 @@ Bütün gövdeler ve çekmeceler aynı yöntemle birleşir. Panel, yan paneldeki
 - Tek vida tipi, tek alet: tornavida. Minifix, kavela ve tutkal yok.
 - Birleşimin delik ve kanalları dolabın içinde kalır. Kapağın önünde yalnız kulp deliği olur, kulpsuz seçenekte o da yoktur. LED çıtasının köşebent delikleri dolabın altındadır, köşebendin altında kalır.
 - Gövde, çekmece, düz kapak ve camlı kapak tek yüzden, 3 eksende, düz çizgilerle işlenir; çevrilmez.
-- Yalnız desenli kapak (çerçeveli, çizgili, lambri) kesildikten sonra çevrilir ve dış yüzü ayrı bir programla işlenir. Ham MDF'den kesilip boyanır, kenar bandı gerekmez.
+- Yalnız desenli kapak (düz ve camlı dışındakiler) kesildikten sonra çevrilir ve dış yüzü ayrı bir programla işlenir. Ham MDF'den kesilip boyanır, kenar bandı gerekmez.
 
 ![Bir dolabın vidaları gösterilmiş, ayrılmış hali](docs/img/inceleme.jpg)
 

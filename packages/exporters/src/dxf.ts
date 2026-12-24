@@ -1,4 +1,4 @@
-import type { CutPart, FaceOp, Op, Part, Vec2 } from '@acik-dolap/engine';
+import { pocketPath, type CutPart, type FaceOp, type Op, type Part, type Vec2 } from '@acik-dolap/engine';
 import { toSheet, type Placement } from '@acik-dolap/nesting';
 import type { Production, StockPlan } from '@acik-dolap/planner';
 import { shapeOf } from '@acik-dolap/planner';
@@ -46,7 +46,7 @@ export function partDxf(c: CutPart, title: string): string { const d = new Dxf()
 /** Kapağın dış yüzü yukarı bakar; X0 Y0 kapağın sol alt köşesidir */
 export function faceDxf(p: Part, title: string): string {
   const d = new Dxf(), [w, h] = p.size; d.poly('KESIM_DIS', [[0, 0], [w, 0], [w, h], [0, h]]);
-  for (const o of p.face ?? []) { const l = faceLayer(o); if (o.kind === 'line') d.line(l, o.a, o.b); else { const [x, y] = o.at, [a, b] = o.size; d.poly(l, [[x, y], [x + a, y], [x + a, y + b], [x, y + b]]); } }
+  for (const o of p.face ?? []) { const l = faceLayer(o); if (o.kind === 'line') d.line(l, o.a, o.b); else d.poly(l, pocketPath(o, 0, 2)); }
   d.text('YAZI', [0, -30], 14, title); return d.toString();
 }
 export function sheetDxf(r: Production, s: StockPlan, i: number): string {

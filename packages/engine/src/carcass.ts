@@ -23,7 +23,7 @@ export function canon(o: Op | FaceOp): string {
   const n = (v: number) => (Math.round(v * 1e3) / 1e3 + 0).toFixed(3);
   if (o.kind === 'line') { const e = [o.a.map(n).join(), o.b.map(n).join()].sort(); return `L${n(o.tool)}|${e.join('|')}|${n(o.depth)}|${o.through}`; }
   if (o.kind === 'hole') return `H${n(o.d)}|${o.at.map(n).join()}|${n(o.depth)}|${o.through}`;
-  return `${o.kind === 'pocket' ? `P${n(o.depth)}|` : 'C'}${o.at.map(n).join()}|${o.size.map(n).join()}|${n(o.r)}`;
+  return `${o.kind === 'pocket' ? `P${n(o.depth)}|` : 'C'}${o.at.map(n).join()}|${o.size.map(n).join()}|${n(o.r)}${o.kind === 'pocket' && o.arch ? `|${n(o.arch)}` : ''}`;
 }
 
 export interface Horizontal {

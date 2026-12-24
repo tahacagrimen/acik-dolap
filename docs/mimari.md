@@ -50,17 +50,19 @@ Kapak rengi üç basamaklıdır: dolabın kendi rengi (`item.front`), üst dolap
 
 ## Kapak modelleri
 
-Model iki basamaklıdır: dolabın kendi modeli (`item.spec.door`), sonra genel model (`style.door`). Geçerli olanı `planner/fit.ts` içindeki `doorOf` söyler. Desen ölçüleri `engine/doors.ts` içindeki `PATTERN` ve `GLASS` sabitlerindedir.
+Model iki basamaklıdır: dolabın kendi modeli (`item.spec.door`), sonra genel model (`style.door`). Geçerli olanı `planner/fit.ts` içindeki `doorOf` söyler. On iki model ve ölçüleri `engine/doors.ts` içindedir; kaynakları [kapak araştırmasında](kapak-arastirmasi.md). Seçim ekranındaki resimler elle çizilmez, aynı `faceOps` çıktısından üretilir (`ui/DoorArt.tsx`).
 
 | Model | Dış yüz (`face`) | İç yüz | Levha |
 | --- | --- | --- | --- |
 | Düz | yok | menteşe, kulp | renkli levha |
-| Çerçeveli | 70 mm çerçevenin içinde 6 mm derin cep, Ø10 | aynı | ham MDF, boyanır |
+| Çerçeveli, ince çerçeveli, kademeli, kemerli | Ø10 ile boşaltılan cep; kademelide iç içe iki cep, kemerlide üst kenarı yay (`PocketOp.arch`) | aynı | ham MDF, boyanır |
 | Çizgili | Ø4, 2,5 mm derin çerçeve çizgisi | aynı | ham MDF, boyanır |
-| Lambri | yaklaşık 70 mm arayla dikey Ø4 oluk | aynı | ham MDF, boyanır |
-| Camlı | yok | pencere ve 5 mm derin cam yuvası | renkli levha |
+| Lambri, dar lambri | dikey Ø4 oluk | aynı | ham MDF, boyanır |
+| Çıtalı | dikey Ø10 oluk, 64/3 mm arayla | aynı | ham MDF, boyanır |
+| Çerçeveli lambri | Ø10 cep, içinde Ø4 oluk: iki program, önce `d10` | aynı | ham MDF, boyanır |
+| Camlı, kayıtlı cam | yok | pencereler ve 5 mm derin cam yuvası | renkli levha |
 
-Desen iç yüz işlendikten sonra, kapak çevrilip ayrı programla açılır; levhanın programında yoktur. `thinSpots` iki yüzün arasında en az 4,5 mm kaldığını denetler. Ahşap desenli levhaya desen işlenmez, kapak düz kesilir. Aynı renkte bir kapak bile desenliyse o rengin bütün kapakları ham levhaya geçer (`paintedColors`), renk tonları tutsun diye.
+Desen iç yüz işlendikten sonra, kapak çevrilip ayrı programla açılır; levhanın programında yoktur. `thinSpots` iki yüzün arasında en az 4,5 mm kaldığını denetler. Derin göbekli çekmecede vidalar kutunun yanına yaklaşıp çerçevenin altına girer, sığ desende öne daha az girer (`drawerFix`). Yer kalmıyorsa kapak düz kesilir ve `door-plain` bildirimi çıkar. Ahşap desenli levhaya desen işlenmez, kapak düz kesilir. Aynı renkte bir kapak bile desenliyse o rengin bütün kapakları ham levhaya geçer (`paintedColors`), renk tonları tutsun diye.
 
 ## Tesisat ve kolon
 
@@ -140,7 +142,7 @@ Kalın (salgılı) takım tek kanalı daraltamaz, orada kanal takım kadar geni�
 | Yerleştirmede parça parçaya ya da levha kenarına taşmıyor | `packages/nesting/test` |
 | G-code benzetimi: istenen derinlik, taşıma köprüleri, komşu parçaya dokunmama | `packages/exporters/test` |
 | Bilenmiş, ince ve salgılı frezede her parça türünün kenarları 0,06 mm içinde; düzeltme kapatılınca aynı denetim kalıyor | `packages/exporters/test/gcode.test.ts` |
-| Kapağın ikinci yüz programı: cep ve oluklar istenen derinlikte, desenin dışına dokunulmuyor | `packages/exporters/test/gcode.test.ts` |
+| Kapağın ikinci yüz programı: her modelde cep, kemer ve oluklar istenen derinlikte, desenin dışına dokunulmuyor | `packages/exporters/test/gcode.test.ts` |
 | Rastgele kapak modeli, tesisat ve kolon payıyla kurulan dolaplar çakışmıyor; tesisat hiçbir parçaya girmiyor | `packages/geometry/test` |
 | Açıklık tesisatla birlikte yer değiştiriyor; kolonun önünde ön yüz ve tezgâh yerinde kalıyor | `packages/planner/test/uydurma.test.ts` |
 | Tezgâh arası 24 farklı yerleşimde hiçbir dolaba, kapıya ve pencereye girmiyor | `tezgaharasi.test.ts` |

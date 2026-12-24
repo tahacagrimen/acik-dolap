@@ -20,7 +20,8 @@ const noRay = () => null, UTIL = { water: '#2b7de0', drain: '#5d6470', power: '#
 interface Origin { x: number; y: number }
 const toWorld = (o: Origin, [x, y, z]: Vec3, v = new Vector3()) => v.set((x - o.x) / 1000, z / 1000, (o.y - y) / 1000), toRoom = (o: Origin, v: Vector3): Vec3 => [v.x * 1000 + o.x, o.y - v.z * 1000, v.y * 1000];
 
-function Mat({ id, ghost, glow }: { id: string; ghost?: boolean; glow?: boolean }) { const f = finish(id); return <meshStandardMaterial key={`${id}${!!ghost}`} color={f.color} emissive="#1f3fd8" emissiveIntensity={glow ? 0.22 : 0} map={f.wood ? woodTexture() : null} roughness={0.55} {...(ghost ? { transparent: true, opacity: 0.14, depthWrite: false } : {})} />; }
+/** Yüzler derinlikte bir adım geride çizilir: aynı düzlemdeki kenar çizgisi kopuk görünmez */
+function Mat({ id, ghost, glow, toned }: { id: string; ghost?: boolean; glow?: boolean; /** köşe renginde desenin gölgesi var */ toned?: boolean }) { const f = finish(id); return <meshStandardMaterial key={`${id}${!!ghost}${!!toned}`} vertexColors={!!toned} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} color={f.color} emissive="#1f3fd8" emissiveIntensity={glow ? 0.22 : 0} map={f.wood ? woodTexture() : null} roughness={0.55} {...(ghost ? { transparent: true, opacity: 0.14, depthWrite: false } : {})} />; }
 function Lines({ g, c, o = 1 }: { g: BufferGeometry; c: ColorRepresentation; o?: number }) { return <lineSegments geometry={g} raycast={noRay}><lineBasicMaterial color={c} transparent opacity={o} /></lineSegments>; }
 const press = (key: string, o: Origin) => (e: { stopPropagation: () => void; nativeEvent: PointerEvent; point: Vector3 }) => { if (e.nativeEvent.button !== 0) return; e.stopPropagation(); hold(e.nativeEvent, { key, hit: toRoom(o, e.point) }); };
 const tap = (key: string) => (e: { stopPropagation: () => void; delta: number; nativeEvent: MouseEvent }) => { e.stopPropagation(); if (e.delta < 6) touch(e.nativeEvent, key); };
@@ -31,7 +32,7 @@ const Cabinet = memo(function Cabinet({ item, c, style, pts, bad, selected, glow
   return (
     <group matrixAutoUpdate={false} matrix={m} onPointerDown={press(item.id, origin)} onClick={tap(item.id)} onDoubleClick={(e) => { e.stopPropagation(); useStore.getState().set({ panel: true }); }} {...over}>
       <mesh geometry={g.body} castShadow receiveShadow><Mat id={style.carcass} glow={glow} /></mesh><Lines g={g.bodyLines} c={line} o={o} />
-      <mesh geometry={g.front} castShadow={!open} receiveShadow><Mat id={front} ghost={open} glow={glow} /></mesh><Lines g={g.frontLines} c={line} o={open ? 0.35 : o} />
+      <mesh geometry={g.front} castShadow={!open} receiveShadow><Mat id={front} ghost={open} glow={glow} toned={!!g.front.getAttribute('color')} /></mesh><Lines g={g.frontLines} c={line} o={open ? 0.35 : o} />
       <mesh geometry={g.cover} castShadow receiveShadow><Mat id={front} glow={glow} /></mesh><Lines g={g.coverLines} c={line} o={o} />
       <mesh geometry={g.light} castShadow receiveShadow><meshStandardMaterial color="#dfe2e5" roughness={0.35} metalness={0.25} /></mesh><Lines g={g.lightLines} c={line} o={o} />
       {g.pane && !open && <mesh geometry={g.pane} raycast={noRay}><meshStandardMaterial color="#bcd6e4" roughness={0.04} metalness={0.1} transparent opacity={0.28} depthWrite={false} /></mesh>}

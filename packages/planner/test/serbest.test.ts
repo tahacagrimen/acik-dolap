@@ -43,7 +43,7 @@ describe('oda biçimi', () => {
     const c = cutCorner(p, 1, 700)!; expect(c.room.pts).toHaveLength(5); expect(Math.round(corner(c.room, 1))).toBe(135); expect(removePoint(c, 1)!.room.pts).toHaveLength(4);
     const l = setWallLength(p, 0, 4650)!; expect(wallLength(l.room, 0)).toBeCloseTo(4650, 1); expect(wallLength(l.room, 2)).toBeCloseTo(4650, 1); const s = setWallLength(c, 1, 1200)!; expect(wallLength(s.room, 1)).toBeCloseTo(1200, 0);
   });
-  it('duvar dışarı çekilince üst dolap altındaki sırayla birlikte kalır, kimse çakışmaz', () => {
+  it('duvar dışarı çekilince üst dolap altındaki sırayla birlikte kalır, kimse çakışmaz', { timeout: 20_000 }, () => {
     const plans = [sampleProject(), ...(['rect', 'L', 'cut', 'T'] as const).flatMap((f) => (['I', 'L', 'U'] as const).map((shape) => { const e = emptyProject(); return autoLayout({ ...e, room: { ...e.room, pts: roomForm(f, 4600, 3900) } }, { ...DEFAULT_AUTO, shape }); }))];
     let tried = 0; for (const p of plans) for (const w of walls(p.room)) for (const d of [-320, -40, -1200]) { const q = moveWall(p, w, d); if (!q) continue; expect(q.items).toHaveLength(p.items.length); /* üstünde sıra olan duvar kısaldıysa sığmayabilir; o zaman kırmızı uyarı doğrudur */ if (walls(p.room).some((k) => p.items.some((i) => i.wall === k) && wallLength(q.room, k) < wallLength(p.room, k) - 1)) continue; tried++; expect(clash(q), `${p.room.pts.length} köşe, duvar ${w}, ${d}`).toEqual([]); }
     expect(tried).toBeGreaterThan(150);

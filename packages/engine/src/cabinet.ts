@@ -1,6 +1,6 @@
 import { Builder, carcass, panelDepth, panelWidth, type CarcassInput, type Horizontal } from './carcass.ts';
 import { nearestSpot } from './conflicts.ts';
-import { GLASS, deviceNote, faceOps, glassOps, handleEdge, isPattern, slatOf } from './doors.ts';
+import { DOOR_NAMES, GLASS, PATTERN, deviceNote, drawerFix, faceDepth, faceOps, glassOps, handleEdge, isFramed, isGlass, isPattern, slatOf } from './doors.ts';
 import { PASS, backWindows, passReach } from './pass.ts';
 import { CUP_SCREWS, DEFAULT_FITTINGS, FRONT, HANDLE, HANDLE_NAMES, HINGE, LEG, SHELF_PIN, hingeCount, hingeHeights, slideFor } from './hardware.ts';
 import { FRONT_RAIL, JOINT, derived, hole } from './joint.ts';
@@ -82,11 +82,13 @@ export function buildCabinet(spec: CabinetSpec, mat: Material = DEFAULT_MATERIAL
   // --- bölmeler
   const fronts: (() => void)[] = [], g = FRONT.gap / 2, boxes: (() => void)[] = [], slides: number[] = [];
   const blind = spec.blind, fx0 = blind?.side === 'left' ? blind.w : 0, fx1 = W - (blind?.side === 'right' ? blind.w : 0);
-  const front = (id: string, name: string, role: 'door' | 'drawer-front' | 'fixed-front', x0: number, x1: number, z0: number, z1: number, ops: Op[]) => {
-    const w = x1 - x0, h = z1 - z0, glass = model === 'glass' && name === 'Kapak' ? glassOps(w, h) : undefined;
-    if (glass) { ops.push(...glass.ops); panes.push({ id: `cam_${id}`, door: id, at: glass.at, size: glass.size }); const [a, c] = glass.size.map((v) => Math.round(v)); need(`cam-${a}x${c}`, `Temperli cam ${GLASS.t} mm, ${a} × ${c} mm`, 1, 'adet', 'Kenarı rodajlı. Kapağın arkasındaki yuvaya şeffaf silikonla yapışır'); }
-    else if (model === 'glass' && name === 'Kapak' && !notices.some((n) => n.code === 'glass')) notices.push({ level: 'error', code: 'glass', text: `Camlı kapak en az ${GLASS.min} mm geniş ve yüksek olmalı. Tek kapak kullan ya da dolabı genişlet.` });
-    const face = role === 'fixed-front' ? [] : faceOps(model, [w, h, tFront], role === 'drawer-front', ops);
+  const front = (id: string, name: string, role: 'door' | 'drawer-front' | 'fixed-front', x0: number, x1: number, z0: number, z1: number, ops: Op[], stile = 0) => {
+    const w = x1 - x0, h = z1 - z0, glass = isGlass(model) && name === 'Kapak' ? glassOps(w, h, model === 'grid') : undefined;
+    if (glass) { ops.push(...glass.ops); panes.push({ id: `cam_${id}`, door: id, at: glass.at, size: glass.size }); const [a, c] = glass.size.map((v) => Math.round(v)); need(`cam-${a}x${c}`, `Temperli cam ${GLASS.t} mm, ${a} × ${c} mm`, 1, 'adet', `Kenarı rodajlı. Kapağın arkasındaki yuvaya şeffaf silikonla yapışır${model === 'grid' ? '; kayıtların arkasından tek parça geçer' : ''}`); }
+    else if (isGlass(model) && name === 'Kapak' && !notices.some((n) => n.code === 'glass')) notices.push({ level: 'error', code: 'glass', text: `Camlı kapak en az ${GLASS.min} mm geniş ve yüksek olmalı. Tek kapak kullan ya da dolabı genişlet.` });
+    const drawer = role === 'drawer-front', face = role === 'fixed-front' ? [] : faceOps(model, [w, h, tFront], { drawer, stile, top: spec.mount !== 'base' && z1 > H - 5, mid: PATTERN.base - z0 }, ops);
+    if (isPattern(model) && role !== 'fixed-front' && !face.length && !notices.some((n) => n.code === 'door-plain')) notices.push({ level: 'info', code: 'door-plain', text: `${DOOR_NAMES[model!]} deseni ${name.toLocaleLowerCase('tr')} ölçüsüne sığmadı, bu parça düz kesilir.` });
+    if (drawer && isFramed(model) && face.length && mat.handle !== 'push') { const grip = tFront - (model === 'cottage' ? 4 : faceDepth(model)) - 4, L = [16, 18, 20, 22, 25].find((v) => v >= grip + 7) ?? 25; need(`kulp-vidasi-${L}`, `Kulp vidası M4×${L}`, mat.handle === 'bar' ? 2 : 1, 'adet', 'Çerçeveli çekmecede kulp ince göbeğe oturur, kendi vidası uzun gelir'); }
     // yerel x sağdan sola: işlenen yüz dolaba (+Y) bakar
     fronts.push(() => b.add({ name, role, size: [w, h, tFront], ops, band: all, stock: 'front', face }, id, frame([-1, 0, 0], [0, 0, 1], [0, 1, 0], [x1, -FRONT.bumper - tFront, z0]), 'front'));
     if (role !== 'fixed-front') need('kulp', HANDLE_NAMES[mat.handle], 1);
@@ -94,7 +96,7 @@ export function buildCabinet(spec: CabinetSpec, mat: Material = DEFAULT_MATERIAL
   /** Kapaktaki kulbun yeri: altta üste, üstte alta, boy dolabında yerden 105 cm'ye en yakın yere */
   const doorHandle = (w: number, h: number, f0: number, hingeLeft: boolean) => {
     const s = mat.handle === 'bar' ? HANDLE.spacing : 0, lo = Math.min(h / 2, HANDLE.end + s / 2), hi = h - lo;
-    const e = handleEdge(model, w); return handleOps(mat, hingeLeft ? e : w - e, wall ? lo : spec.mount === 'base' ? hi : Math.max(lo, Math.min(hi, 1050 - mat.leg - f0)), 'y');
+    const e = handleEdge(model, w, tFront); return handleOps(mat, hingeLeft ? e : w - e, wall ? lo : spec.mount === 'base' ? hi : Math.max(lo, Math.min(hi, 1050 - mat.leg - f0)), 'y');
   };
   /** Pim sıraları bölmenin ortasına göre simetriktir; böylece sol ve sağ yan panel çoğu dolapta aynı parça olur */
   const shelfPart = (q: ZoneBox, n: number) => {
@@ -134,20 +136,21 @@ export function buildCabinet(spec: CabinetSpec, mat: Material = DEFAULT_MATERIAL
     } else {
       const rows = drawerLayout(q, H, open), deep = reach(q), slide = slideFor(D - lip - t - deep), bw = Math.floor(Uin - 2 * fit.slideSide), drill = fit.slideHoles.length > 0;
       if (slide > D - lip - t - deep - 10) notices.push({ level: 'error', code: 'slide', text: `Çekmece rayına yer kalmıyor: ${deep ? 'arkasından tesisat geçiyor' : 'gövde çok sığ'}. Bu bölmeyi kapaklı yap.` });
-      const groove = model === 'lambri' ? slatOf(W - 2 * g) : 0;
+      const groove = model === 'lambri' || model === 'narrow' ? slatOf(W - 2 * g, model) : 0, fix = drawerFix(model, tFront), sink = 10 - (13 - fix.entry);
       rows.forEach(({ f0: a0, f1: a1, z0, h: bh }, k) => {
         const sub = `cekmece_${q.i}_${k + 1}`, name = `Çekmece ${k + 1}`, zs = z0 + bh / 2, uBox = panelWidth(bw, t), Lb = panelDepth(bh, t);
         slides.push(zs);
         for (const y of fit.slideHoles.filter((v) => v < slide - 25)) extra.push({ side: 'both', y, z: zs, d: 3, depth: 12, name: 'Ray pilotu' });
-        const ys = Lb > 130 ? [40, Math.round(Lb - 30)] : [Math.round(Lb / 2 + 12)], xe = pilotX(uBox, groove, (W - bw) / 2 + derived(t).xc - g), xs = [xe, uBox - xe], fy0 = a0 + g;
-        const ends: Op[] = xs.flatMap((x) => ys.flatMap((y) => [hole('Ön panel vidası yuvası', x, y, 10, 10), hole('Ön panel deliği', x, y, 4.5, t, true)]));
+        // çerçevenin altında kalacak vida, kutunun yanına tornavida sapının yarıçapı kadar yaklaşır; birleşimin kanallarından yukarıda ve aşağıda kalır
+        const lead = (W - bw) / 2 + derived(t).xc - g, ys = fix.stile ? [26, Math.round(Lb - 18)] : Lb > 130 ? [40, Math.round(Lb - 30)] : [Math.round(Lb / 2 + 12)], xe = fix.stile ? JOINT.groove + 18 : pilotX(uBox, groove, lead), xs = [xe, uBox - xe], fy0 = a0 + g;
+        const ends: Op[] = xs.flatMap((x) => ys.flatMap((y) => [hole('Ön panel vidası yuvası', x, y, 10, sink), hole('Ön panel deliği', x, y, 4.5, t, true)]));
         boxes.push(() => carcass(b, { W: bw, D: bh, H: slide, t, rearPitch: 360, sub, prefix: `${sub}_`, group: 'drawer', roles: { side: 'drawer-side', back: 'drawer-bottom' }, names: { side: 'Çekmece yanı', back: 'Çekmece tabanı' }, bandSideFront: true,
           horizontals: [{ id: 'on', name: 'Çekmece içi ön', role: 'drawer-end', z: lip, face: 'up', ops: ends }, { id: 'ard', name: 'Çekmece içi arka', role: 'drawer-end', z: slide - lip - t, face: 'down' }],
           sideExtra: drill ? [45, slide / 2, slide - 45].map((z) => ({ side: 'both' as const, y: bh / 2, z, d: 3, depth: t, through: true, name: 'Ray deliği' })) : [],
           frame: frame([1, 0, 0], [0, 0, -1], [0, 1, 0], [(W - bw) / 2, -FRONT.bumper, z0 + bh]) }));
         subs.push({ id: sub, name });
         const x0 = g, dw = W - 2 * g, bx = (W - bw) / 2 + derived(t).xc, z1 = a1 - g;
-        front(`on_${sub}`, 'Çekmece önü', 'drawer-front', x0, x0 + dw, fy0, z1, [...xs.flatMap((x) => ys.map((y) => hole('Ön panel pilotu', x0 + dw - (bx + x), z0 + bh - 0.1 - y - fy0, 3, 11))), ...drawerHandle(mat, dw / 2, (z1 - fy0) / 2)]);
+        front(`on_${sub}`, 'Çekmece önü', 'drawer-front', x0, x0 + dw, fy0, z1, [...xs.flatMap((x) => ys.map((y) => hole('Ön panel pilotu', x0 + dw - (bx + x), z0 + bh - 0.1 - y - fy0, 3, fix.entry - 2))), ...drawerHandle(mat, dw / 2, (z1 - fy0) / 2)], fix.stile ? Math.ceil(lead + xe + 4) : 0);
         need('ray', `Teleskopik ray 45 mm, ${slide} mm, tam açılır`, 1, 'çift', drill ? 'Delik düzeni üreticiye göre değişir: üretmeden önce kendi rayınla karşılaştır' : 'Ray delikleri açılmadı: rayı yerinde işaretleyip tak');
         need('vida-on', 'Çekmece önü vidası 4×30, havşa baş', xs.length * ys.length, 'adet', 'Birleşim vidasıyla aynı');
       });

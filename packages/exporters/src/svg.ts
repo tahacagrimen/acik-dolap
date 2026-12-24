@@ -1,4 +1,4 @@
-import type { CutPart, Part, Vec2 } from '@acik-dolap/engine';
+import { pocketPath, type CutPart, type Part, type Vec2 } from '@acik-dolap/engine';
 import { toSheet } from '@acik-dolap/nesting';
 import { shapeOf, type Production, type StockPlan } from '@acik-dolap/planner';
 import { num as n } from './text.ts';
@@ -21,7 +21,7 @@ export function partSvg(c: CutPart, title: string): string {
 }
 /** Desenli kapağın dış yüzü */
 export function faceSvg(p: Part, title: string): string {
-  const m = 20, [w, h] = p.size, id = `d${Math.round(w)}${Math.round(h)}`, o = (p.face ?? []).map((q) => (q.kind === 'line' ? `<line x1="${n(q.a[0], 2)}" y1="${n(h - q.a[1], 2)}" x2="${n(q.b[0], 2)}" y2="${n(h - q.b[1], 2)}" stroke="${DEPTH_COLORS.shallow}" stroke-width="${q.tool}" stroke-linecap="round"/>` : `<rect x="${n(q.at[0], 2)}" y="${n(h - q.at[1] - q.size[1], 2)}" width="${n(q.size[0], 2)}" height="${n(q.size[1], 2)}" rx="${q.r}" fill="${DEPTH_COLORS.shallow}"/>`)).join('');
+  const m = 20, [w, h] = p.size, id = `d${Math.round(w)}${Math.round(h)}`, o = (p.face ?? []).map((q) => (q.kind === 'line' ? `<line x1="${n(q.a[0], 2)}" y1="${n(h - q.a[1], 2)}" x2="${n(q.b[0], 2)}" y2="${n(h - q.b[1], 2)}" stroke="${DEPTH_COLORS.shallow}" stroke-width="${q.tool}" stroke-linecap="round"/>` : (q.arch ? `<path d="M${pocketPath(q, 0, 2).map(([x, y]) => `${n(x, 2)} ${n(h - y, 2)}`).join('L')}Z" fill="${DEPTH_COLORS.shallow}"/>` : `<rect x="${n(q.at[0], 2)}" y="${n(h - q.at[1] - q.size[1], 2)}" width="${n(q.size[0], 2)}" height="${n(q.size[1], 2)}" rx="${q.r}" fill="${DEPTH_COLORS.shallow}"/>`))).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-m} ${-m} ${n(w + 2 * m, 2)} ${n(h + 2 * m, 2)}" width="${n(w + 2 * m, 2)}mm" height="${n(h + 2 * m, 2)}mm"><title>${esc(title)}</title><clipPath id="${id}"><rect width="${n(w, 2)}" height="${n(h, 2)}"/></clipPath><rect width="${n(w, 2)}" height="${n(h, 2)}" fill="#f7f7f4" stroke="#14181f" stroke-width="1.5"/><g clip-path="url(#${id})">${o}</g></svg>`;
 }
 export function sheetSvg(r: Production, s: StockPlan, i: number, size = ''): string {

@@ -1,4 +1,4 @@
-import { LIGHT, bandLength, buildTrial, canon, lightPart, lightSpots, cutPart, type Cabinet, type CutPart, type HardwareItem, type Part } from '@acik-dolap/engine';
+import { LIGHT, bandLength, buildTrial, canon, lightPart, lightSpots, cutPart, reliefArea, type Cabinet, type CutPart, type HardwareItem, type Part } from '@acik-dolap/engine';
 import { DEFAULT_SHEET, nest, type NestItem, type NestResult, type SheetSize } from '@acik-dolap/nesting';
 import { paintedColors, specOf } from './fit.ts';
 import { cabinetOf, labels, lightRuns, material, plinthRuns, problems, worktops, type Problem, type Top } from './place.ts';
@@ -49,7 +49,7 @@ function assemble(p: Project, sheet: SheetSize, cabinets: CabinetPlan[], partial
   const area = new Map<string, number>(), bare = { x0: false, x1: false, y0: false, y1: false };
   const add = (cab: string, part: Part, qty: number, front: string) => {
     // boyanacak parçaya bant çekilmez
-    const wet = part.stock === 'front' && paint.has(front); if (wet) { const [x, y, z] = part.size, hole = part.ops.reduce((a, o) => a + (o.kind === 'cutout' ? o.size[0] * o.size[1] : 0), 0); part = { ...part, banding: bare }; area.set(front, (area.get(front) ?? 0) + (qty * 2 * (x * y - hole + (x + y) * z)) / 1e6); } else if (part.stock === 'front') colors.add(front);
+    const wet = part.stock === 'front' && paint.has(front); if (wet) { const [x, y, z] = part.size, hole = part.ops.reduce((a, o) => a + (o.kind === 'cutout' ? o.size[0] * o.size[1] : 0), 0); part = { ...part, banding: bare }; area.set(front, (area.get(front) ?? 0) + (qty * (2 * (x * y - hole + (x + y) * z) + reliefArea(part.face, x, y))) / 1e6); } else if (part.stock === 'front') colors.add(front);
     const sig = JSON.stringify([part.size, part.ops.map(canon).sort(), part.banding, part.grain, part.stock, stockOf(part, front), (part.face ?? []).map(canon).sort(), wet && front]); let s = shapes.get(sig);
     if (!s) shapes.set(sig, (s = { code: '', part, cut: cutPart(part, mat), pieces: [], stock: stockOf(part, front), finish: part.stock === 'front' ? front : p.style.carcass }));
     for (let k = 0; k < qty; k++) { const label = `${cab}-${part.code}`, q: Piece = { id: `${label}/${s.pieces.length + 1}`, label, cabinet: cab, part, shape: sig }; s.pieces.push(q); pieces.set(q.id, q); }

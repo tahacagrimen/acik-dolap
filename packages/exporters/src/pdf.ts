@@ -1,7 +1,7 @@
 import fontkit from '@pdf-lib/fontkit';
 import { LineCapStyle, PDFDocument, degrees, fill, popGraphicsState, pushGraphicsState, rectangle, rgb, setFillingGrayscaleColor, type PDFFont, type PDFPage, type RGB } from 'pdf-lib';
 import qrcode from 'qrcode-generator';
-import { JOINT, bandLength, bodyOf, moduleDef, type FaceOp, type Op } from '@acik-dolap/engine';
+import { JOINT, archOf, bandLength, bodyOf, moduleDef, pocketPath, type FaceOp, type Op, type Vec2 } from '@acik-dolap/engine';
 import { finish, layoutPlans, topPlan, type Plan, type Production, type Project, type Shape } from '@acik-dolap/planner';
 import { faceLayer, layerOf } from './dxf.ts';
 import { exploded, guideDrawings, type Drawing } from './iso.ts';
@@ -27,6 +27,7 @@ class Doc {
   para(x: number, y: number, w: number, s: string, size: number, o: { bold?: boolean; color?: string } = {}) { let l = ''; const lh = (size * 1.4) / MM; for (const q of s.split(' ')) { const t = l ? `${l} ${q}` : q; if (this.width(t, size, o.bold) > w && l) { this.text(x, y, l, size, o); y += lh; l = q; } else l = t; } if (l) { this.text(x, y, l, size, o); y += lh; } return y; }
   fit(s: string, w: number, size: number, bold = false) { if (this.width(s, size, bold) <= w) return s; while (s.length > 1 && this.width(`${s}…`, size, bold) > w) s = s.slice(0, -1); return `${s.trimEnd()}…`; }
   line(x0: number, y0: number, x1: number, y1: number, c = INK, w = 0.25, round = false) { this.page.drawLine({ start: { x: x0 * MM, y: this.y(y0) }, end: { x: x1 * MM, y: this.y(y1) }, thickness: w * MM, color: hex(c), ...(round ? { lineCap: LineCapStyle.Round } : {}) }); }
+  poly(p: Vec2[], fill: string, stroke: string, sw = 0.25) { this.page.drawSvgPath(`M${p.map(([x, y]) => `${(x * MM).toFixed(2)} ${(y * MM).toFixed(2)}`).join('L')}Z`, { x: 0, y: this.y(0), color: hex(fill), borderColor: hex(stroke), borderWidth: sw * MM }); }
   rect(x: number, y: number, w: number, h: number, fill?: string, stroke?: string, sw = 0.25) { this.page.drawRectangle({ x: x * MM, y: this.y(y + h), width: w * MM, height: h * MM, ...(fill ? { color: hex(fill) } : { opacity: 0 }), ...(stroke ? { borderColor: hex(stroke), borderWidth: sw * MM } : {}) }); }
   circle(x: number, y: number, r: number, c: string) { this.page.drawCircle({ x: x * MM, y: this.y(y), size: r * MM, color: hex(c) }); }
   private codes = new Map<string, { n: number; runs: [number, number, number][] }>();
@@ -88,7 +89,10 @@ function drawShape(d: Doc, s: Shape, x: number, y: number, w: number, h: number)
 /** Kapağın dış yüzü; ölçüler sol alt köşeden */
 function drawFace(d: Doc, s: Shape, x: number, y: number, w: number, h: number) {
   const [pw, ph] = s.part.size, k = Math.min(w / pw, h / ph), W = pw * k, H = ph * k, X = x + (w - W) / 2, Y = y + (h - H) / 2, clip = (v: number, m: number) => Math.max(0, Math.min(m, v)); d.rect(X, Y, W, H, '#fbfbf9', INK, 0.35);
-  for (const o of s.part.face ?? []) { const r = o.kind === 'line' ? o.tool / 2 : 0, q = o.kind === 'line' ? [Math.min(o.a[0], o.b[0]) - r, Math.min(o.a[1], o.b[1]) - r, Math.max(o.a[0], o.b[0]) + r, Math.max(o.a[1], o.b[1]) + r] : [o.at[0], o.at[1], o.at[0] + o.size[0], o.at[1] + o.size[1]], x0 = clip(q[0]!, pw), y0 = clip(q[1]!, ph), x1 = clip(q[2]!, pw), y1 = clip(q[3]!, ph); d.rect(X + x0 * k, Y + H - y1 * k, (x1 - x0) * k, (y1 - y0) * k, o.kind === 'line' ? '#1f3fd8' : '#dbe4ff', o.kind === 'line' ? undefined : BLUE, 0.3); }
+  for (const o of s.part.face ?? []) {
+    if (o.kind === 'pocket') { d.poly(pocketPath(o, 0, 8).map(([px, py]): Vec2 => [X + px * k, Y + H - py * k]), o.depth > 3 ? '#c9d6ff' : '#e6ecff', BLUE, 0.3); continue; }
+    const r = o.tool / 2, x0 = clip(Math.min(o.a[0], o.b[0]) - r, pw), y0 = clip(Math.min(o.a[1], o.b[1]) - r, ph), x1 = clip(Math.max(o.a[0], o.b[0]) + r, pw), y1 = clip(Math.max(o.a[1], o.b[1]) + r, ph); d.rect(X + x0 * k, Y + H - y1 * k, (x1 - x0) * k, (y1 - y0) * k, o.tool > 6 ? '#8ea3f2' : '#1f3fd8');
+  }
   d.text(X + W / 2, Y + H + 9, tr(pw), 9, { bold: true, center: true }); d.text(X - 7, Y + H / 2, tr(ph), 9, { bold: true, right: true }); d.circle(X, Y + H, 0.8, BLUE); d.text(X + 1.6, Y + H - 1.2, '0,0', 6, { color: BLUE });
 }
 export async function drawingsPdf(r: Production, f: Fonts) {
@@ -102,7 +106,7 @@ export async function drawingsPdf(r: Production, f: Fonts) {
     d.text(12, 204, 'Görünen yüz işlenen yüzdür ve dolabın içine bakar. Ölçüler mm, bant payı düşülmüş kesim ölçüsüdür.', 7, { color: SOFT });
     if (s.part.face?.length) {
       d.add(true); d.text(12, 23, s.code, 18, { bold: true }); d.text(12 + d.width(s.code, 18, true) + 4, 23, `${s.part.name}, dış yüz`, 13); d.text(285, 23, `${s.pieces.length} adet   ${tr(s.part.size[0])} × ${tr(s.part.size[1])} × ${tr(s.part.size[2])} mm`, 11, { bold: true, right: true }); d.text(12, 29, 'İkinci işlem: kapak çevrilir, dış yüzü yukarı bakar. Ölçüler dış yüze bakınca sol alt köşeden, mm.', 8, { color: SOFT }); drawFace(d, s, 24, 36, 158, 155);
-      const g = new Map<string, string[]>(); for (const o of s.part.face) { const k = `${o.name}|${faceLayer(o)}`; g.set(k, [...(g.get(k) ?? []), o.kind === 'line' ? `(${tr(o.a[0])}; ${tr(o.a[1])}) → (${tr(o.b[0])}; ${tr(o.b[1])})` : `(${tr(o.at[0])}; ${tr(o.at[1])}) ${tr(o.size[0])} × ${tr(o.size[1])}`]); } let y = 38; for (const [k, v] of g) { const [n, l] = k.split('|') as [string, string]; d.text(196, y, n, 7.2, { bold: true }); d.text(285, y, l, 6.2, { color: SOFT, right: true }); y += 4; for (const t of v) { d.text(196, y, t, 6.6); y += 3.4; } y += 3; }
+      const g = new Map<string, string[]>(); for (const o of s.part.face) { const k = `${o.name}|${faceLayer(o)}`; g.set(k, [...(g.get(k) ?? []), o.kind === 'line' ? `(${tr(o.a[0])}; ${tr(o.a[1])}) → (${tr(o.b[0])}; ${tr(o.b[1])})` : `(${tr(o.at[0])}; ${tr(o.at[1])}) ${tr(o.size[0])} × ${tr(o.size[1])}${o.arch ? `, üst kenarı ${tr(o.arch)} mm kemerli, yarıçap ${tr(Math.round(archOf(o).R * 10) / 10)}` : ''}`]); } let y = 38; for (const [k, v] of g) { const [n, l] = k.split('|') as [string, string]; d.text(196, y, n, 7.2, { bold: true }); d.text(285, y, l, 6.2, { color: SOFT, right: true }); y += 4; for (const t of v) { d.text(196, y, t, 6.6); y += 3.4; } y += 3; }
     }
   }
   return d.save();
@@ -180,7 +184,7 @@ export async function workshopPdf(r: Production, f: Fonts) {
     `Önce levhayı kumpasla ölçün. Yuvalar ${tr(t)} mm levhaya göre ${tr(t + JOINT.clearance)} mm çizildi. Levha 0,2 mm’den fazla farklıysa kesmeden önce söyleyin, çizimler yeniden hazırlansın.`,
     'Asıl levhadan önce deneme-kosesi klasöründeki küçük köşeyi aynı levhadan, aynı takımlarla kesin.',
     'Çizimde görünen yüz işlenen yüzdür ve dolabın içine bakar. Parçayı aynalamayın, ters yüzden kesmeyin.',
-    ...(pane ? ['Camlı kapakta önce arkadaki cam yuvasını (KESIM_IC çevresindeki dört çizgi) açın, pencereyi sonra kesin.'] : []),
+    ...(pane ? ['Camlı kapakta önce arkadaki cam yuvasını (KESIM_IC çevresindeki ve kayıtların arkasındaki çizgiler) açın, pencereyi sonra kesin.'] : []),
     'Ölçüler mm’dir. Çizimdeki parça ölçüsü bant payı düşülmüş kesim ölçüsüdür; ayrıca pay vermeyin.',
     'Kanal ve yuva çizgileri takımın merkezidir; Ø10 ve Ø4 freze kullanın. Frezeniz 0,1 mm’den fazla ince ya da kalınsa çapını bildirin: o çapa göre G-code hazırlanabilir.',
     `Derinlikler levhanın üst yüzünden ölçülür. En derin kör delik ${tr(blind)} mm, altında ${tr(t - blind)} mm kalır. Z sıfırını her levhada yeniden alın.`,
@@ -191,8 +195,8 @@ export async function workshopPdf(r: Production, f: Fonts) {
   for (const s of r.shapes) for (const o of s.cut.ops) { const q = layerRow(o), k = String(q[0]); if (!rows.has(k)) rows.set(k, q); names.set(k, (names.get(k) ?? new Set()).add(String(q[1]))); }
   y = d.table([['Katman', 'Takım', 'Derinlik', 'İş'], ['KESIM_DIS', 'Ø10 freze, çizginin dış yanından', 'Boydan boya', 'Parçanın dış kenarı, en son kesilir'], ...[...rows].sort(([a], [b]) => a.localeCompare(b)).map(([k, q]): Cell[] => [k, q[2]!, q[3]!, [...names.get(k)!].join(', ')]), ['LEVHA, YAZI', 'Kesilmez', '', 'Levhanın kenarı ve parça numarası']], [38, 62, 22, 64], y, { size: 8, wrapLast: true }) + 5;
   if (face.length) {
-    y = head(y, 'Desenli kapaklar: ikinci işlem', 70); const steps = ['Levhayı yukarıdaki gibi kesin; menteşe tasları, delikler ve dış kesim bu ilk işlemde biter.', 'Kapağı çevirin: dış yüz yukarı, menteşe tasları altta. Sol alt köşesinden iki dayamaya yaslayın. Dayamalar kapağın üst yüzünden en az 8 mm alçak olsun; lambri olukları kenardan çıkar.', 'dxf/desen klasöründe her kapağın dosyası ayrıdır. X0 Y0 kapağın sol alt köşesi, derinlik dış yüzden ölçülür.', 'Kapaklar ham MDF’dir, işlendikten sonra boyanır. Bant çekmeyin.']; steps.forEach((s, i) => { y = item(y, i + 1, s); });
-    const f = new Map(face.flatMap((s) => s.part.face!.map((o) => [`${faceLayer(o)}`, faceRow(o)] as const))); y = d.table([['Katman', 'Takım', 'Derinlik', 'İş'], ...f.values()], [38, 62, 22, 64], y + 3, { size: 8, wrapLast: true }) + 5;
+    y = head(y, 'Desenli kapaklar: ikinci işlem', 70); const steps = ['Levhayı yukarıdaki gibi kesin; menteşe tasları, delikler ve dış kesim bu ilk işlemde biter.', 'Kapağı çevirin: dış yüz yukarı, menteşe tasları altta. Sol alt köşesinden iki dayamaya yaslayın. Dayamalar kapağın üst yüzünden en az 8 mm alçak olsun; lambri ve çıta olukları kenardan çıkar.', ...(face.some((s) => s.part.face!.some((o) => o.kind === 'pocket') && s.part.face!.some((o) => o.kind === 'line')) ? ['Çerçeveli lambride önce göbeği (DESEN_CEP), sonra içindeki olukları açın. Olukların derinliği de kapağın dış yüzünden ölçülür.'] : []), 'dxf/desen klasöründe her kapağın dosyası ayrıdır. X0 Y0 kapağın sol alt köşesi, derinlik dış yüzden ölçülür.', 'Kapaklar ham MDF’dir, işlendikten sonra boyanır. Bant çekmeyin.']; steps.forEach((s, i) => { y = item(y, i + 1, s); });
+    const f = new Map<string, Cell[]>(); for (const o of face.flatMap((s) => s.part.face!)) { const q = faceRow(o), k = String(q[0]), had = f.get(k); if (!had) f.set(k, q); else if (!String(had[3]).split(', ').includes(o.name)) had[3] = `${had[3]}, ${o.name}`; } y = d.table([['Katman', 'Takım', 'Derinlik', 'İş'], ...[...f.values()].sort((a, b) => String(a[0]).localeCompare(String(b[0])))], [38, 62, 22, 64], y + 3, { size: 8, wrapLast: true }) + 5;
   }
   const banded = r.bands.map((b) => `${b.name}, ${tr(b.t)} mm, ${b.m} m`);
   if (banded.length) { y = head(y, 'Kenar bandı', 30); y = d.para(12, y, w, `${banded.join('. ')}. Hangi kenara çekileceği kenar-bantlama.pdf dosyasında ve teknik çizimlerde turuncu çizgiyle gösterilir.`, 9.5) + 5; }

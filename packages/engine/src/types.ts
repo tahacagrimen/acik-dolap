@@ -11,8 +11,8 @@ export interface HoleOp { kind: 'hole'; name: string; at: Vec2; d: number; depth
 /** Boydan boya açılan dikdörtgen pencere (tesisat, havalandırma). `at` sol alt köşe. */
 export interface CutoutOp { kind: 'cutout'; name: string; at: Vec2; size: Vec2; r: number }
 export type Op = LineOp | HoleOp | CutoutOp;
-/** Kapağın dış yüzünde sığ dikdörtgen cep (çerçeveli kapak). Köşeleri takımın yarıçapında kalır. */
-export interface PocketOp { kind: 'pocket'; name: string; at: Vec2; size: Vec2; depth: number; r: number }
+/** Kapağın dış yüzünde sığ cep (çerçeveli kapak). Köşeleri takımın yarıçapında kalır. arch: üst kenarı bu kadar yükselen yay; ölçü yayın tepesine kadardır */
+export interface PocketOp { kind: 'pocket'; name: string; at: Vec2; size: Vec2; depth: number; r: number; arch?: number }
 /** Kapak deseni. Kapak çevrilip dış yüzü yukarı gelince ayrı bir programla işlenir: x dış yüze bakanın solundan, derinlik dış yüzden. */
 export type FaceOp = LineOp | PocketOp;
 
@@ -71,8 +71,8 @@ export type ModuleType =
 /** Gövdesi olmayan yerler: cihaz boşluğu ya da dolgu parçası */
 export type Space = 'dishwasher' | 'washer' | 'range' | 'fridge' | 'hood' | 'filler';
 export type Mount = 'base' | 'wall' | 'tall';
-/** flat: düz, shaker: çerçeveli, line: ince çizgi çerçeve, lambri: dikey oluklu, glass: camlı */
-export type DoorModel = 'flat' | 'shaker' | 'line' | 'lambri' | 'glass';
+/** Kayıtlı projelerde ve basılmış etiketlerde bu adlar durur: yenisi eklenir, eskisi değişmez. Anlamları doors.ts içinde. */
+export type DoorModel = 'flat' | 'shaker' | 'line' | 'lambri' | 'glass' | 'slim' | 'step' | 'arch' | 'narrow' | 'flute' | 'cottage' | 'grid';
 export type PassKind = 'water' | 'drain' | 'power' | 'gas';
 /** Dolabın arkasındaki tesisat noktası: x dolabın solundan, z altından ölçülen merkez; w ve h açıklığın ölçüsü */
 export interface Pass { kind: PassKind; x: number; z: number; w: number; h: number }

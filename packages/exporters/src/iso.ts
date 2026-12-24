@@ -1,4 +1,4 @@
-import { aabb, apply, bodyOf, bodySteps, guideSteps, layPose, legBoxes, mul, type Cabinet, type GuideStep, type Instance, type Mat, type Part, type Vec2, type Vec3 } from '@acik-dolap/engine';
+import { aabb, apply, bodyOf, bodySteps, guideSteps, layPose, legBoxes, mul, pocketPath, type Cabinet, type GuideStep, type Instance, type Mat, type Part, type Vec2, type Vec3 } from '@acik-dolap/engine';
 import { num } from './text.ts';
 
 /** Vektörel izometrik çizim. Paneller eksene paralel kutu olduğundan çizim sırası kesin bulunur, gizli çizgi hesabı gerekmez. */
@@ -39,7 +39,7 @@ export function partBox(p: Part, m: Mat, x: Partial<IsoBox> = {}): IsoBox {
   if (dot(nrm, V) < -0.05) {
     const face = (x0: number, y0: number, x1: number, y1: number, fill: string, stroke = '#2a2f37') => marks.push({ pts: ([[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0]] as Vec3[]).map((v) => apply(m, v)), fill, stroke });
     for (const o of p.ops) if (o.kind === 'cutout' && p.role === 'door') face(o.at[0], o.at[1], o.at[0] + o.size[0], o.at[1] + o.size[1], '#d3e6f2');
-    for (const o of p.face ?? []) { if (o.kind === 'pocket') face(w - o.at[0] - o.size[0], o.at[1], w - o.at[0], o.at[1] + o.size[1], '#d3cbb6'); else { const r = o.tool / 2, a = [clip(w - Math.max(o.a[0], o.b[0]) - r, w), clip(Math.min(o.a[1], o.b[1]) - r, h), clip(w - Math.min(o.a[0], o.b[0]) + r, w), clip(Math.max(o.a[1], o.b[1]) + r, h)] as const; face(...a, '#a89f86', '#a89f86'); } }
+    for (const o of p.face ?? []) { if (o.kind === 'pocket') marks.push({ pts: pocketPath(o, 0, 20).map(([x, y]) => apply(m, [w - x, y, 0])), fill: o.depth > 3 ? '#d3cbb6' : '#e0dac8', stroke: '#2a2f37' }); else { const r = o.tool / 2, a = [clip(w - Math.max(o.a[0], o.b[0]) - r, w), clip(Math.min(o.a[1], o.b[1]) - r, h), clip(w - Math.min(o.a[0], o.b[0]) + r, w), clip(Math.max(o.a[1], o.b[1]) + r, h)] as const; face(...a, '#a89f86', '#a89f86'); } }
   }
   return { ...aabb(m, p.size), marks, ...x };
 }

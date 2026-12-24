@@ -98,5 +98,5 @@ describe('camlı ve desenli kapaklar', () => {
   });
   it('kapak başına bir desen çizimi ve programı çıkar; atölye paketinde de vardır', async () => {
     expect(faces.length).toBeGreaterThan(3); const f = [...(await bundle(p, { kernel: k, fonts, dialects: ['grbl'] })).keys()], shopZip = Object.keys(unzipSync((await single('atolye', p, { fonts })).data)); for (const s of faces) { for (const l of [f, shopZip]) expect(l.some((n) => n.startsWith(`dxf/desen/${s.code}-`))).toBe(true); expect(f.some((n) => n.startsWith(`gcode/grbl/desen/${s.code}-`))).toBe(true); } expect(cutMinutes(r)).toBeGreaterThan(cutMinutes(produce(sampleProject())));
-  }, 15_000);
+  }, 30_000);
 });

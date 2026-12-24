@@ -1,5 +1,5 @@
 import Module, { type Manifold, type ManifoldToplevel } from 'manifold-3d';
-import { GLASS, JOINT, PASS, bodyOf, derived, type Cabinet, type FaceOp, type Mat, type Op, type Part, type Vec2, type Vec3 } from '@acik-dolap/engine';
+import { GLASS, JOINT, PASS, bodyOf, derived, type Cabinet, type FaceOp, type Mat, type Op, type Part, type Vec2, type Vec3, pocketPath } from '@acik-dolap/engine';
 
 let ready: Promise<Kernel> | undefined;
 /** Manifold çekirdeğini bir kez yükler. Tarayıcıda wasm adresi verilir, Node kendisi bulur. */
@@ -27,7 +27,7 @@ export class Kernel {
   private face(o: FaceOp, w: number): Manifold {
     const { CrossSection: C } = this.m, m = ([x, y]: Vec2): Vec2 => [w - x, y];
     if (o.kind === 'line') { const c = new C([capsule(m(o.a), m(o.b), o.tool / 2)]), s = c.extrude(o.depth + 1), r = s.translate(0, 0, -1); c.delete(); s.delete(); return r; }
-    const [x, y] = [w - o.at[0] - o.size[0], o.at[1]], r = o.r, a = C.square([o.size[0] - 2 * r, o.size[1] - 2 * r]), b = a.offset(r, 'Round', 2, 48), s = b.extrude(o.depth + 1), q = s.translate(x + r, y + r, -1); a.delete(); b.delete(); s.delete(); return q;
+    const a = new C([pocketPath(o, o.r).map(m).reverse()]), b = a.offset(o.r, 'Round', 2, 48), s = b.extrude(o.depth + 1), q = s.translate(0, 0, -1); a.delete(); b.delete(); s.delete(); return q;
   }
   /** Parçanın kendi yerelinde bitmiş katısı. Çağıran `delete()` ile bırakır. */
   part(p: Pick<Part, 'size' | 'ops' | 'face'>): Manifold {

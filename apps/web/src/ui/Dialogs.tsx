@@ -74,7 +74,7 @@ export function HelpDialog() {
         <li><b>Birkaç dolabı birlikte düzenle.</b> Shift ile tıkla ya da araç çubuğundaki çoklu seçim düğmesine bas. Seçtiklerin birlikte taşınır, kopyalanır, silinir ve renk değiştirir.</li>
         <li><b>Açık kalan yerleri kapat.</b> “Boşlukları ve yanları tamamla” dolgu parçalarını ve görünen yan panelleri ekler.</li>
         <li><b>Tesisatı ve kolonu yerine koy.</b> Oda bölümünden su, gider, priz, gaz, kolon ya da boru sürükle. Arkasındaki dolabın arkalığında yeri açılır, kolonun önündeki alt dolap sığ kesilir. Hepsi CNC dosyasına girer.</li>
-        <li><b>Kapak modelini seç.</b> Stil bölümünde bütün mutfağa, dolabı seçince yalnız ona: düz, çerçeveli, çizgili, lambri ya da camlı.</li>
+        <li><b>Kapak modelini seç.</b> Stil bölümünde bütün mutfağa, dolabı seçince yalnız ona. Sade, çerçeveli, oluklu ve camlı modeller var; çekmece önü kapağa uyar.</li>
         <li><b>İstersen LED çıtası ekle.</b> Üst dolabı seçip araç çubuğundaki ışık düğmesine bas; yan yana duran dolapların altına tek çıta gelir.</li>
         <li><b>Levhanı ve aksesuarını gir.</b> Stil bölümüne levhanın kumpasla ölçtüğün kalınlığını, menteşenin ve rayın ölçüsünü yaz.</li>
         <li><b>Önce deneme köşesini kes.</b> Üretim ekranından indir, birleşimi elinde gör. Panel yuvaya girmiyorsa ölçtüğün genişliği “Freze çapı ve deneme sonucu” bölümüne yaz, G-code düzelir.</li>

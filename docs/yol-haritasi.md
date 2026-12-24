@@ -21,7 +21,7 @@
 - [x] Üst dolaplara ya da tek dolaba ayrı kapak rengi
 - [x] Birden çok dolabı birlikte seçip taşıma, eşitleme, boyama
 - [x] Tezgâh arası kaplaması
-- [x] Kapak modelleri: düz, çerçeveli, çizgili, lambri, camlı
+- [x] On iki kapak modeli: sade, çerçeveli, oluklu ve camlı
 - [x] Su, gider, priz ve gaz için arkalıkta hazır açıklık; kolon ve borunun önünde sığ gövde
 - [ ] Borunun önüne üst dolap: gövdeyi borunun iki yanında duvara değdirme
 - [ ] Alt ve yan panelden geçen boru için açıklık

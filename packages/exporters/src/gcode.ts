@@ -1,4 +1,4 @@
-import type { CutPart, LineOp, Vec2 } from '@acik-dolap/engine';
+import { pocketPath, type CutPart, type LineOp, type PocketOp, type Vec2 } from '@acik-dolap/engine';
 import { toSheet, type Placement } from '@acik-dolap/nesting';
 import { shapeOf, type Production, type Shape, type StockPlan } from '@acik-dolap/planner';
 import { DEFAULT_CAM, type CamOptions, type Cutter } from './ayar.ts';
@@ -88,7 +88,8 @@ function contour(p: Path, pts: Vec2[], depth: number, tabs: boolean) {
   p.up();
 }
 /** Sığ cep: ortadan dışa büyüyen dikdörtgen turlar, son tur kenarı temizler. Turlar arasında takım kalkmaz. */
-function pocket(p: Path, at: Vec2, size: Vec2, depth: number) {
+function pocket(p: Path, o: PocketOp) {
+  const { at, size, depth } = o; if (o.arch) { archPocket(p, o); return; }
   const r = p.d / 2, step = p.d * 0.7, X = (at[0] + at[0] + size[0]) / 2, Y = (at[1] + at[1] + size[1]) / 2, a = size[0] / 2 - r, b = size[1] / 2 - r, n = Math.max(1, Math.ceil(Math.min(a, b) / step)), d = Math.min(a, b) / n, u = a - n * d, v = b - n * d;
   p.to([X - u, Y - v]); p.down(0);
   for (const z of levels(depth, p.c.step)) {
@@ -99,13 +100,24 @@ function pocket(p: Path, at: Vec2, size: Vec2, depth: number) {
   }
   p.up();
 }
+/** Kemerli cep dikdörtgen gibi ortadan dışa büyür; her tur kenarın eşit uzaklıktaki kopyasıdır. Göbek dik olduğu için en içteki tur düşey bir çizgidir. */
+function archPocket(p: Path, o: PocketOp) {
+  const r = p.d / 2, w = o.size[0] / 2, n = Math.max(1, Math.ceil((w - r) / (p.d * 0.7))), d = (w - r) / n, X = o.at[0] + w, lo: Vec2 = [X, o.at[1] + w], hi: Vec2 = [X, o.at[1] + o.size[1] - w];
+  p.to(lo); p.down(0);
+  for (const z of levels(o.depth, p.c.step)) {
+    p.cut(hi, z); p.cut(lo); p.cut(hi);
+    for (let i = 1; i <= n; i++) { const c = pocketPath(o, w - i * d, 4), k = 2 + Math.floor((c.length - 2) / 2), q = [...c.slice(k), ...c.slice(0, k + 1)]; for (const v of q) p.cut(v); }
+    if (z > -o.depth + 1e-6) p.cut(lo);
+  }
+  p.up();
+}
 /** Desenli kapağın ikinci yüzü: kapak başına bir program. X0 Y0 kapağın sol alt köşesi, Z0 kapağın dış yüzü. */
 export function faceGcode(r: Production, s: Shape, o: CamOptions = DEFAULT_CAM): { name: string; text: string }[] {
   const face = s.part.face ?? []; if (!face.length) return []; const p4 = new Path(o.t4, o, o.dia4), p10 = new Path(o.t10, o, o.dia10), lines = face.flatMap((f) => (f.kind === 'line' ? [f] : []));
-  while (lines.length) { const q = nearest(p4, lines.map((l) => ({ ends: [l.a, l.b], l }))).l; lines.splice(lines.indexOf(q), 1); lineOp(p4, q.a, q.b, q.depth, q.tool); }
-  for (const f of face) if (f.kind === 'pocket') pocket(p10, f.at, f.size, f.depth);
-  const [w, h, t] = s.part.size, head = (n: string) => [`(${ascii(`${r.project.name} - ${s.code} ${s.part.name}, dis yuz deseni`).replace(/[()]/g, '')})`, `(${ascii(n)})`, `(Kapak ${f(w)}x${f(h)}x${f(t)} mm, ${s.pieces.length} adet. DIS YUZ YUKARI, tas yuvalari altta)`, '(Sifir: kapagin sol alt kosesi, Z0 kapagin ust yuzu)', 'G21', 'G90', 'G17', 'G94', ...(o.dialect === 'mach3' ? ['G40 G49 G80'] : [])];
-  return ([[o.t4, p4], [o.t10, p10]] as const).filter(([, p]) => p.out.some((l) => l.startsWith('G1'))).map(([c, p]) => { p.up(); const name = `${f(p.d)} mm parmak freze`; return { name: `d${f(p.d)}`, text: [...head(name), ...(o.dialect === 'mach3' ? ['M5', `T${c.no} M6 (${ascii(name)})`, `G43 H${c.no}`] : []), `M3 S${c.rpm}`, 'G4 P3', `G0 Z${f(o.safe)}`, ...p.out, 'M5', 'G0 X0 Y0', 'M30', ''].join('\n') }; });
+  while (lines.length) { const q = nearest(p4, lines.map((l) => ({ ends: [l.a, l.b], l }))).l; lines.splice(lines.indexOf(q), 1); lineOp(q.tool > 6 ? p10 : p4, q.a, q.b, q.depth, q.tool); }
+  for (const f of face) if (f.kind === 'pocket') pocket(p10, f);
+  const both = face.some((q) => q.kind === 'pocket') && face.some((q) => q.kind === 'line'), [w, h, t] = s.part.size, head = (n: string) => [`(${ascii(`${r.project.name} - ${s.code} ${s.part.name}, dis yuz deseni`).replace(/[()]/g, '')})`, `(${ascii(n)})`, `(Kapak ${f(w)}x${f(h)}x${f(t)} mm, ${s.pieces.length} adet. DIS YUZ YUKARI, tas yuvalari altta)`, '(Sifir: kapagin sol alt kosesi, Z0 kapagin ust yuzu)', 'G21', 'G90', 'G17', 'G94', ...(o.dialect === 'mach3' ? ['G40 G49 G80'] : [])];
+  return ([[o.t10, p10], [o.t4, p4]] as const).filter(([, p]) => p.out.some((l) => l.startsWith('G1'))).map(([c, p]) => { p.up(); const name = `${f(p.d)} mm parmak freze`; return { name: `d${f(p.d)}`, text: [...head(name), ...(p === p4 && both ? [`(Once ${f(p10.d)} mm programini calistir: bu oluklar gobegin icinde baslar)`] : []), ...(o.dialect === 'mach3' ? ['M5', `T${c.no} M6 (${ascii(name)})`, `G43 H${c.no}`] : []), `M3 S${c.rpm}`, 'G4 P3', `G0 Z${f(o.safe)}`, ...p.out, 'M5', 'G0 X0 Y0', 'M30', ''].join('\n') }; });
 }
 export interface PlacedCut { cut: CutPart; at: Placement; label: string }
 export interface ToolProgram { cutter: Cutter; /** takımın gerçek çapı */ d: number; name: string; lines: string[] }

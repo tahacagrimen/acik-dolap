@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_MATERIAL, MODULES, buildCabinet, cutPart, type CutPart, type Vec2 } from '@acik-dolap/engine';
+import { DEFAULT_MATERIAL, MODULES, buildCabinet, cutPart, pocketPath, type CutPart, type DoorModel, type Vec2 } from '@acik-dolap/engine';
 import { toSheet, type Placement } from '@acik-dolap/nesting';
 import { emptyProject, newItem, produce, produceTrial, sampleProject } from '@acik-dolap/planner';
 import { DEFAULT_CAM, camOptions, cutMinutes, faceDxf, faceGcode, faceLayer, mate, minutes, placedCuts, programs, readTrial, sheetGcode, simulate, type CamOptions } from '../src/index.ts';
@@ -115,20 +115,25 @@ describe('gerçek freze çapı', () => {
 });
 
 describe('kapak deseni: ikinci yüzün programı', () => {
-  const made = (door: 'shaker' | 'line' | 'lambri') => { const p = emptyProject(); p.style.door = door; p.items.push(newItem(p, 'base1', 0, 300, 'a'), newItem(p, 'drawer', 0, 1200, 'b')); return produce(p); };
-  /** Desenin istenen derinliği ve en yakın kenarına uzaklık; x kapağın dış yüzüne bakanın solundan */
-  const want = (s: ReturnType<typeof made>['shapes'][number], x: number, y: number) => { let z = 0, edge = Infinity; for (const o of s.part.face!) { const r = o.kind === 'line' ? o.tool / 2 : 0, [x0, y0, x1, y1] = o.kind === 'line' ? [Math.min(o.a[0], o.b[0]) - r, Math.min(o.a[1], o.b[1]) - r, Math.max(o.a[0], o.b[0]) + r, Math.max(o.a[1], o.b[1]) + r] : [o.at[0], o.at[1], o.at[0] + o.size[0], o.at[1] + o.size[1]], d = Math.max(x0 - x, x - x1, y0 - y, y - y1); edge = Math.min(edge, Math.abs(d)); if (d < 0) z = Math.min(z, -o.depth); } return { z, edge }; };
-  it.each([['shaker', 10, 10], ['shaker', 9.5, 9.5], ['line', 10, 4], ['lambri', 10, 4]] as const)('%s, freze Ø%s: işlenen yüzey istenen derinlikte, desen dışına dokunulmaz', (door, dia10, d) => {
-    const r = made(door), cut = r.shapes.filter((s) => s.part.face?.length); expect(cut.length).toBeGreaterThan(0);
+  const made = (door: DoorModel) => { const p = emptyProject(); p.style.door = door; p.items.push(newItem(p, 'base1', 0, 300, 'a'), newItem(p, 'drawer', 0, 1200, 'b')); if (door === 'arch') p.items.push(newItem(p, 'wall', 0, 300, 'c')); return produce(p); };
+  /** Desenin istenen derinliği ve en yakın kenarına uzaklık; x kapağın dış yüzüne bakanın solundan. Cebin köşesi 5 mm yuvarlaktır. */
+  const want = (s: ReturnType<typeof made>['shapes'][number]) => {
+    const seg = (x: number, y: number, a: Vec2, b: Vec2) => { const dx = b[0] - a[0], dy = b[1] - a[1], q = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - a[0] - q * dx, y - a[1] - q * dy); };
+    const F = s.part.face!.map((o) => ({ r: o.kind === 'line' ? o.tool / 2 : o.r, depth: o.depth, p: o.kind === 'line' ? [o.a, o.b] : pocketPath(o, o.r, 6), fill: o.kind === 'pocket' }));
+    return (x: number, y: number) => { let z = 0, edge = Infinity; for (const { r, depth, p, fill } of F) { let d = Infinity, odd = false; p.forEach((a, i) => { const b = p[(i + 1) % p.length]!; d = Math.min(d, seg(x, y, a, b)); if (a[1] > y !== b[1] > y && x < a[0] + ((y - a[1]) * (b[0] - a[0])) / (b[1] - a[1])) odd = !odd; }); const e = (fill && odd ? -d : d) - r; edge = Math.min(edge, Math.abs(e)); if (e < 0) z = Math.min(z, -depth); } return { z, edge }; };
+  };
+  it.each([['shaker', 10, ['d10']], ['shaker', 9.5, ['d9.5']], ['slim', 10, ['d10']], ['step', 10, ['d10']], ['arch', 10, ['d10']], ['arch', 9.5, ['d9.5']], ['line', 10, ['d4']], ['lambri', 10, ['d4']], ['narrow', 10, ['d4']], ['flute', 10, ['d10']], ['flute', 9.8, ['d9.8']], ['cottage', 10, ['d10', 'd4']], ['cottage', 9.6, ['d9.6', 'd4']]] as [DoorModel, number, string[]][])('%s, freze Ø%s: işlenen yüzey istenen derinlikte, desen dışına dokunulmaz', (door, dia10, files) => {
+    const r = made(door), cut = r.shapes.filter((s) => s.part.face?.length); expect(cut.length).toBeGreaterThan(0); if (door === 'arch') expect(cut.some((s) => s.part.face!.some((o) => o.kind === 'pocket' && o.arch))).toBe(true);
     for (const s of cut) {
-      const g = faceGcode(r, s, camOptions({ dia10 })), M = 20, cell = 0.5, [w, h] = s.part.size; expect(g).toHaveLength(1); expect(g[0]!.text).not.toMatch(/NaN|undefined|Infinity|[^\x00-\x7f]/); expect(g[0]!.text).not.toMatch(/^G[23] /m);
-      // benzetim levhanın sol alt köşesinden başlar; program kapağın dışına 4 mm taşar
-      const text = g[0]!.text.replace(/([XY])(-?[\d.]+)/g, (_, k: string, v: string) => `${k}${Number(v) + M}`), sim = simulate([{ text, d }], w + 2 * M, h + 2 * M, cell); let bad = 0, off = '', deep = 0; expect(sim.crashes).toBe(0);
-      for (let y = 1; y < h; y += 1.7) for (let x = 1; x < w; x += 1.3) { const e = want(s, x, y); if (e.edge < 1.1) continue; const q = sim.z[Math.floor((y + M) / cell) * sim.nx + Math.floor((x + M) / cell)]!; if (e.z) deep++; if (Math.abs(q - e.z) > 0.02) { bad++; off ||= `${s.part.name} (${x},${y}) beklenen ${e.z} çıkan ${q}`; } }
-      // Çerçevenin iç köşesinde freze yarıçapı kadar malzeme kalır
-      expect(deep).toBeGreaterThan(20); expect(off && door !== 'shaker' ? off : '').toBe(''); expect(bad).toBeLessThanOrEqual(door === 'shaker' ? 8 : 0);
+      const g = faceGcode(r, s, camOptions({ dia10 })), M = 20, cell = 0.5, [w, h] = s.part.size, e0 = want(s); expect(g.map((q) => q.name)).toEqual(files);
+      for (const q of g) { expect(q.text).not.toMatch(/NaN|undefined|Infinity|[^\x00-\x7f]/); if (door !== 'flute' || dia10 === 10) expect(q.text).not.toMatch(/^G[23] /m); }
+      // benzetim levhanın sol alt köşesinden başlar; program kapağın dışına taşar. Programlar verildikleri sırayla çalışır
+      const sim = simulate(g.map((q) => ({ text: q.text.replace(/([XY])(-?[\d.]+)/g, (_, k: string, v: string) => `${k}${Number(v) + M}`), d: Number(q.name.slice(1)) })), w + 2 * M, h + 2 * M, cell); let bad = 0, off = '', deep = 0; expect(sim.crashes).toBe(0);
+      for (let y = 1; y < h; y += 1.9) for (let x = 1; x < w; x += 1.7) { const e = e0(x, y); if (e.edge < 1.1) continue; const q = sim.z[Math.floor((y + M) / cell) * sim.nx + Math.floor((x + M) / cell)]!; if (e.z) deep++; if (Math.abs(q - e.z) > 0.02) { bad++; off ||= `${s.part.name} (${x.toFixed(1)}, ${y.toFixed(1)}) beklenen ${e.z} çıkan ${q}`; } }
+      expect(deep).toBeGreaterThan(20); expect(off).toBe(''); expect(bad).toBe(0);
       const dxf = faceDxf(s.part, 'x'); for (const o of s.part.face!) expect(dxf).toContain(faceLayer(o)); expect(dxf).toContain('KESIM_DIS');
     }
-  });
+  }, 20_000);
+  it('çerçeveli lambride göbek önce açılır: ince freze dolu malzemeye tam boy dalmaz, sıra programda yazar', () => { const r = made('cottage'), s = r.shapes.find((q) => q.part.face?.length)!, g = faceGcode(r, s, DEFAULT_CAM); expect(g.map((q) => q.name)).toEqual(['d10', 'd4']); expect(g[1]!.text).toContain('Once 10 mm programini calistir'); expect(g[0]!.text).not.toContain('Once'); });
   it('desen yalnız ikinci programdadır: asıl levhanın çiziminde ve programında yoktur', () => { const r = made('lambri'); for (const s of r.shapes) for (const o of s.cut.ops) expect(o.name).not.toMatch(/oluğu|Çizgi|Çerçeve/); expect(r.stocks.map((s) => s.key)).toEqual(['govde-18', 'ham-18']); });
 });

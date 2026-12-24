@@ -89,7 +89,7 @@ const README = (r: Production, cam?: Partial<CamOptions>) => `${r.project.name}
 4. Dayanım yalnızca hesaplandı. Üst dolapları asmadan önce kendi malzemenle yük denemesi yap.
 
 ${patterned(r).length ? `DESENLİ KAPAKLAR
-Önce levhayı her zamanki gibi kes. Sonra desenli kapakları çevir, dış yüzü yukarı gelecek biçimde sol alt köşesinden iki dayamaya yasla ve desen klasöründeki programı çalıştır.
+Önce levhayı her zamanki gibi kes. Sonra desenli kapakları çevir, dış yüzü yukarı gelecek biçimde sol alt köşesinden iki dayamaya yasla ve desen klasöründeki programı çalıştır. Bir kapağın iki programı varsa önce ${`d${num(camOptions(cam).dia10, 2)}`} ile biteni çalıştır.
 Dayamalar kapağın üst yüzünden en az 8 mm alçak olsun. Zımparala, astarla, iki yüzünü de boya; menteşe ve kulbu boya kuruyunca tak.
 
 ` : ''}KLASÖRLER
