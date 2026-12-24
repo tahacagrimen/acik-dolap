@@ -6,8 +6,8 @@ import { frontOf, type Item, type Project } from './room.ts';
 
 export interface Piece { /** etikette ve montaj kılavuzunda yazan numara: D3-2 */ id: string; label: string; cabinet: string; part: Part; shape: string }
 /** Birebir aynı kesilen parçalar tek şekildir */
-export interface Shape { code: string; part: Part; cut: CutPart; pieces: Piece[]; stock: string }
-export interface StockPlan { key: string; name: string; /** etikette yazan kısa ad */ short: string; t: number; color: string; /** kapak ya da gövde renginin kimliği */ finish: string; result: NestResult; sheet: SheetSize }
+export interface Shape { code: string; part: Part; cut: CutPart; pieces: Piece[]; stock: string; /** renginin kimliği */ finish: string }
+export interface StockPlan { key: string; name: string; /** etikette yazan kısa ad */ short: string; /** dosya adlarının başı */ file: string; t: number; color: string; /** kapak ya da gövde renginin kimliği */ finish: string; result: NestResult; sheet: SheetSize }
 export interface CabinetPlan { item: Item; label: string; cabinet: Cabinet; /** kapak rengi */ front: string }
 export interface Production { project: Project; cabinets: CabinetPlan[]; shapes: Shape[]; pieces: Map<string, Piece>; stocks: StockPlan[]; hardware: HardwareItem[]; bands: { key: string; name: string; t: number; m: number }[]; worktop: Top[]; /** yalnız seçilen dolaplar üretiliyor */ partial: boolean; /** dik olmayan köşede buluşan baza ya da çıta var */ angled: boolean; problems: Problem[] }
 
@@ -41,10 +41,12 @@ export function produceTrial(p: Project, sheet: Pick<SheetSize, 'trim' | 'gap'> 
 function assemble(p: Project, sheet: SheetSize, cabinets: CabinetPlan[], partial: boolean, issues: Problem[], own: Offcut[] = []): Production {
   const mat = material(p), items = cabinets.map((c) => c.item), shapes = new Map<string, Shape>(), pieces = new Map<string, Piece>(), hw = new Map<string, HardwareItem>();
   // genel renk kısa anahtarla durur: önceden yazılmış fiyatlar geçerli kalsın
-  const main = p.style.front, tail = (front: string) => (front === main ? '' : `-${front}`), colors = new Map<string, string>(), stockOf = (q: Part, front: string) => { if (q.stock !== 'front') return `govde-${mat.t}`; const k = `on-${mat.tFront}${tail(front)}`; colors.set(k, front); return k; };
+  const main = p.style.front, tail = (front: string) => (front === main ? '' : `-${front}`), colors = new Set<string>();
+  // rengi ve kalınlığı gövdeyle aynı olan kapak aynı levhadan kesilir; bandı farklı olduğu için şekli yine ayrıdır
+  const stockOf = (q: Part, front: string) => (q.stock !== 'front' || (front === p.style.carcass && Math.abs(mat.t - mat.tFront) < 0.05) ? `govde-${mat.t}` : `on-${mat.tFront}${tail(front)}`);
   const add = (cab: string, part: Part, qty: number, front: string) => {
-    const sig = JSON.stringify([part.size, part.ops.map(canon).sort(), part.banding, part.grain, stockOf(part, front)]); let s = shapes.get(sig);
-    if (!s) shapes.set(sig, (s = { code: '', part, cut: cutPart(part, mat), pieces: [], stock: stockOf(part, front) }));
+    if (part.stock === 'front') colors.add(front); const sig = JSON.stringify([part.size, part.ops.map(canon).sort(), part.banding, part.grain, part.stock, stockOf(part, front)]); let s = shapes.get(sig);
+    if (!s) shapes.set(sig, (s = { code: '', part, cut: cutPart(part, mat), pieces: [], stock: stockOf(part, front), finish: part.stock === 'front' ? front : p.style.carcass }));
     for (let k = 0; k < qty; k++) { const label = `${cab}-${part.code}`, q: Piece = { id: `${label}/${s.pieces.length + 1}`, label, cabinet: cab, part, shape: sig }; s.pieces.push(q); pieces.set(q.id, q); }
   };
   for (const c of cabinets) { for (const q of c.cabinet.parts) add(c.label, q, q.qty, c.front); for (const h of c.cabinet.hardware) { const k = h.key + h.name, e = hw.get(k); if (e) e.qty += h.qty; else hw.set(k, { ...h }); } }
@@ -59,17 +61,18 @@ function assemble(p: Project, sheet: SheetSize, cabinets: CabinetPlan[], partial
   }
   const list = [...shapes.values()].sort((a, b) => a.stock.localeCompare(b.stock) || b.cut.w * b.cut.h - a.cut.w * a.cut.h); list.forEach((s, i) => { s.code = `P${i + 1}`; for (const q of s.pieces) q.shape = s.code; });
   let pool = own.flatMap((q) => Array.from({ length: q.qty }, () => q));
-  const stocks = [...new Set(list.map((s) => s.stock))].map((key): StockPlan => {
-    const front = colors.get(key), f = finish(front ?? p.style.carcass), locked = !!f.wood || p.style.grain;
-    const its: NestItem[] = list.filter((s) => s.stock === key).flatMap((s) => s.pieces.map((q) => ({ id: q.id, w: s.cut.w, h: s.cut.h, rotate: locked ? s.part.grain === 'y' : ('free' as const) })));
-    // gövdeyle kapak aynı levhadansa bir parça iki kez sayılmaz
-    const t = front ? mat.tFront : mat.t, mine = pool.filter((q) => q.finish === f.id && Math.abs(q.t - t) < 0.05), result = nest(its, sheet, its.length > 120 ? 20 : 60, mine), gone = new Set(result.sizes.flatMap((q) => (q.own === undefined ? [] : [q.own]))); pool = [...pool.filter((q) => !mine.includes(q)), ...mine.filter((_, i) => !gone.has(i))];
-    return { key, name: `${front ? 'Kapak levhası' : 'Gövde levhası'}, ${f.name}`, short: `${front ? `Kapak${colors.size > 1 ? ` ${f.name}` : ''}` : 'Gövde'} levha`, finish: f.id, t, color: f.color, sheet, result };
+  const keys = [...new Set(list.map((s) => s.stock))], fronts = keys.filter((k) => k.startsWith('on-')).length;
+  const stocks = keys.map((key): StockPlan => {
+    const here = list.filter((s) => s.stock === key), front = here.some((s) => s.part.stock === 'front'), both = front && here.some((s) => s.part.stock !== 'front'), f = finish(here[0]!.finish), locked = !!f.wood || p.style.grain;
+    const its: NestItem[] = here.flatMap((s) => s.pieces.map((q) => ({ id: q.id, w: s.cut.w, h: s.cut.h, rotate: locked ? s.part.grain === 'y' : ('free' as const) })));
+    // elde kalan bir parça iki levha türünde sayılmaz
+    const t = key.startsWith('on-') ? mat.tFront : mat.t, mine = pool.filter((q) => q.finish === f.id && Math.abs(q.t - t) < 0.05), result = nest(its, sheet, its.length > 120 ? 20 : 60, mine), gone = new Set(result.sizes.flatMap((q) => (q.own === undefined ? [] : [q.own]))); pool = [...pool.filter((q) => !mine.includes(q)), ...mine.filter((_, i) => !gone.has(i))];
+    return { key, name: `${both ? 'Gövde ve kapak levhası' : front ? 'Kapak levhası' : 'Gövde levhası'}, ${f.name}`, short: `${both ? f.name : front ? `Kapak${fronts > 1 ? ` ${f.name}` : ''}` : 'Gövde'} levha`, file: both ? `${f.id}-${t}` : key, finish: f.id, t, color: f.color, sheet, result };
   });
   const bm = (on: (s: Shape) => boolean) => (list.filter(on).reduce((a, s) => a + bandLength(s.part) * s.pieces.length, 0) / 1000) * 1.1;
   return {
     project: p, cabinets, shapes: list, pieces, stocks, hardware: [...hw.values()], partial, problems: issues, angled: !partial && plinthRuns(p).some((r) => (r.meets.left && r.f0 !== r.x0) || (r.meets.right && r.f1 !== r.x1)),
-    bands: [{ key: 'bant-govde', name: `Gövde ön kenar bandı, ${finish(p.style.carcass).name}`, t: mat.bandCarcass, m: Math.ceil(bm((s) => s.part.stock === 'carcass')) }, ...[...colors].map(([k, front]) => ({ key: `bant-kapak${tail(front)}`, name: `Kapak bandı, ${finish(front).name}`, t: mat.bandFront, m: Math.ceil(bm((s) => s.stock === k)) }))].filter((b) => b.m > 0),
+    bands: [{ key: 'bant-govde', name: `Gövde ön kenar bandı, ${finish(p.style.carcass).name}`, t: mat.bandCarcass, m: Math.ceil(bm((s) => s.part.stock === 'carcass')) }, ...[...colors].map((front) => ({ key: `bant-kapak${tail(front)}`, name: `Kapak bandı, ${finish(front).name}`, t: mat.bandFront, m: Math.ceil(bm((s) => s.part.stock === 'front' && s.finish === front)) }))].filter((b) => b.m > 0),
     worktop: partial ? [] : worktops(p),
   };
 }

@@ -22,10 +22,10 @@ export async function bundle(p: Project, o: BundleOptions): Promise<Map<string, 
   const r = produce(p, o.sheet, o.only, o.own), f = new Map<string, Uint8Array>(), put = (n: string, d: string | Uint8Array) => f.set(n, typeof d === 'string' ? strToU8(d) : d), step = async (n: string) => { await o.onStep?.(n); };
   assertProducible(r);
   await step('DXF ve SVG');
-  for (const s of r.stocks) s.result.sheets.forEach((_, i) => { const n = `${slug(s.key)}-levha-${i + 1}${ownTag(s, i)}`; put(`dxf/levhalar/${n}.dxf`, sheetDxf(r, s, i)); put(`svg/levhalar/${n}.svg`, sheetSvg(r, s, i)); });
+  for (const s of r.stocks) s.result.sheets.forEach((_, i) => { const n = `${slug(s.file)}-levha-${i + 1}${ownTag(s, i)}`; put(`dxf/levhalar/${n}.dxf`, sheetDxf(r, s, i)); put(`svg/levhalar/${n}.svg`, sheetSvg(r, s, i)); });
   for (const s of r.shapes) { const n = `${s.code}-${slug(s.part.name)}`, t = `${s.code} ${s.part.name} x${s.pieces.length}`; put(`dxf/parcalar/${n}.dxf`, partDxf(s.cut, t)); put(`svg/parcalar/${n}.svg`, partSvg(s.cut, t)); }
   await step('G-code');
-  for (const dialect of o.dialects ?? ['grbl']) for (const s of r.stocks) s.result.sheets.forEach((_, i) => { for (const g of sheetGcode(r, s, i, camOptions({ ...o.cam, dialect }))) put(`gcode/${dialect}/${slug(s.key)}-${g.name}.nc`, g.text); });
+  for (const dialect of o.dialects ?? ['grbl']) for (const s of r.stocks) s.result.sheets.forEach((_, i) => { for (const g of sheetGcode(r, s, i, camOptions({ ...o.cam, dialect }))) put(`gcode/${dialect}/${slug(s.file)}-${g.name}.nc`, g.text); });
   for (const [n, d] of trialFiles(p, o.dialects ?? ['grbl'], o.cam)) put(`deneme-kosesi/${n}`, d);
   await step('Listeler');
   const T = [cutList(r), bandList(r), shopping(r), opList(r)]; put('listeler/kesim-listesi.csv', csv(T[0]!)); put('listeler/cnc-islemleri.csv', csv(T[3]!)); put('listeler/listeler.xlsx', xlsx([...T, leftList(r)]));

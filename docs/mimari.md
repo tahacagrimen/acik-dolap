@@ -43,7 +43,7 @@ Ada dolabı duvara bağlı değildir: `wall` alanında 1000 + açı, `off` alan�
 
 ## Renk ve levha
 
-Kapak rengi üç basamaklıdır: dolabın kendi rengi (`item.front`), üst dolapların rengi (`style.frontUp`), genel renk (`style.front`). Hangisinin geçerli olduğunu yalnız `frontOf` söyler. Her renk ayrı levha ve ayrı kenar bandı olur.
+Kapak rengi üç basamaklıdır: dolabın kendi rengi (`item.front`), üst dolapların rengi (`style.frontUp`), genel renk (`style.front`). Hangisinin geçerli olduğunu yalnız `frontOf` söyler. Her renk ayrı levha ve ayrı kenar bandı olur. Rengi ve kalınlığı gövdeyle aynı olan kapak gövdeyle aynı levhadan kesilir; bandının kalınlığı farklı olduğu için şekli ve bandı ayrı sayılır.
 
 `nesting` önce elde kalan parçaları, sonra yeni levhaları doldurur. Her levhanın gerçek ölçüsü `result.sizes` içindedir; çizim ve G-code `stock.sheet` yerine bunu kullanır. `result.left` kesimden sonra kalacak, yeniden kullanılabilir dikdörtgenlerdir.
 
