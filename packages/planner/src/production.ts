@@ -1,3 +1,4 @@
+import { cev } from '@acik-dolap/dil';
 import { LIGHT, bandLength, buildTrial, canon, lightPart, lightSpots, cutPart, reliefArea, type Cabinet, type CutPart, type HardwareItem, type Part } from '@acik-dolap/engine';
 import { DEFAULT_SHEET, nest, type NestItem, type NestResult, type SheetSize } from '@acik-dolap/nesting';
 import { paintedColors, specOf } from './fit.ts';
@@ -15,7 +16,7 @@ export interface Production { project: Project; cabinets: CabinetPlan[]; shapes:
 
 export function plinths(p: Project): Part[] {
   const h = p.style.leg - 3, max = 2700;
-  return plinthRuns(p).flatMap((r, i) => { const L = r.f1 - r.f0, n = Math.ceil(L / max); return Array.from({ length: n }, (_, k): Part => ({ key: `baza${i}_${k}`, code: `${i + 1}${n > 1 ? String.fromCharCode(97 + k) : ''}`, name: 'Baza', role: 'plinth', size: [L / n, h, p.style.t], ops: [], banding: { x0: false, x1: false, y0: false, y1: true }, grain: 'x', stock: 'front', qty: 1 })); });
+  return plinthRuns(p).flatMap((r, i) => { const L = r.f1 - r.f0, n = Math.ceil(L / max); return Array.from({ length: n }, (_, k): Part => ({ key: `baza${i}_${k}`, code: `${i + 1}${n > 1 ? String.fromCharCode(97 + k) : ''}`, name: cev('Baza'), role: 'plinth', size: [L / n, h, p.style.t], ops: [], banding: { x0: false, x1: false, y0: false, y1: true }, grain: 'x', stock: 'front', qty: 1 })); });
 }
 /** Kesilecek LED çıtaları ve odadaki yerleri. Uzun sıra dolap sınırından bölünür, böylece her parçanın kendi köşebentleri olur. */
 export interface LightRail { /** kapak rengi */ front: string; part: Part; wall: number; x0: number; x1: number; /** ön yüzünün duvardan uzaklığı */ y: number; /** üst kenarı */ z: number }
@@ -38,7 +39,7 @@ export function produce(p: Project, sheet: SheetSize = DEFAULT_SHEET, only?: str
 }
 /** Asıl kesimden önce aynı levhadan kesilecek küçük deneme köşesi */
 export function produceTrial(p: Project, sheet: Pick<SheetSize, 'trim' | 'gap'> = DEFAULT_SHEET): Production {
-  const cabinet = buildTrial(material(p)); return assemble(p, { ...sheet, w: 600, h: 600 }, [{ item: { id: 'deneme', wall: 0, x: 0, z: 0, spec: cabinet.spec }, label: 'DENEME', cabinet, front: p.style.front }], true, []);
+  const cabinet = buildTrial(material(p)); return assemble(p, { ...sheet, w: 600, h: 600 }, [{ item: { id: 'deneme', wall: 0, x: 0, z: 0, spec: cabinet.spec }, label: cev('DENEME'), cabinet, front: p.style.front }], true, []);
 }
 function assemble(p: Project, sheet: SheetSize, cabinets: CabinetPlan[], partial: boolean, issues: Problem[], own: Offcut[] = [], paint = new Set<string>()): Production {
   const mat = material(p), items = cabinets.map((c) => c.item), shapes = new Map<string, Shape>(), pieces = new Map<string, Piece>(), hw = new Map<string, HardwareItem>();
@@ -56,13 +57,13 @@ function assemble(p: Project, sheet: SheetSize, cabinets: CabinetPlan[], partial
   };
   for (const c of cabinets) { for (const q of c.cabinet.parts) add(c.label, q, q.qty, c.front); for (const h of c.cabinet.hardware) { const k = h.key + h.name, e = hw.get(k); if (e) e.qty += h.qty; else hw.set(k, { ...h }); } }
   const led = partial ? [] : lights(p), meter = led.reduce((a, q) => a + q.x1 - q.x0, 0) / 1000; for (const q of led) add('LED', q.part, 1, q.front);
-  if (led.length) { hw.set('led-serit', { key: 'led-serit', name: 'LED şerit ve alüminyum profili', qty: Math.ceil(meter * 10) / 10, unit: 'm', note: 'Çıtanın arkasına, dolabın altına yapıştırılır' }); hw.set('led-trafo', { key: 'led-trafo', name: 'LED trafosu', qty: 1, unit: 'adet', note: 'Şeridin metre başına gücünü toplam boyla çarp, en az %20 pay bırak' }); }
+  if (led.length) { hw.set('led-serit', { key: 'led-serit', name: cev('LED şerit ve alüminyum profili'), qty: Math.ceil(meter * 10) / 10, unit: 'm', note: cev('Çıtanın arkasına, dolabın altına yapıştırılır') }); hw.set('led-trafo', { key: 'led-trafo', name: cev('LED trafosu'), qty: 1, unit: 'adet', note: cev('Şeridin metre başına gücünü toplam boyla çarp, en az %20 pay bırak') }); }
   const pl = partial ? [] : plinths(p); for (const q of pl) add('BZ', q, 1, main);
-  if (pl.length) hw.set('klips', { key: 'klips', name: 'Baza klipsi (ayağa takılan)', qty: Math.max(2, Math.ceil(pl.reduce((a, q) => a + q.size[0], 0) / 600)), unit: 'adet' });
+  if (pl.length) hw.set('klips', { key: 'klips', name: cev('Baza klipsi (ayağa takılan)'), qty: Math.max(2, Math.ceil(pl.reduce((a, q) => a + q.size[0], 0) / 600)), unit: 'adet' });
   if (!partial) {
     const bodies = items.filter((i) => !i.spec.space), pairs = bodies.filter((a) => bodies.some((b) => b.wall === a.wall && Math.abs((b.off ?? 0) - (a.off ?? 0)) < 1 && Math.abs(b.x - a.x - a.spec.W) < 1 && (b.spec.mount === 'wall') === (a.spec.mount === 'wall'))).length, isles = items.filter((i) => i.off !== undefined && !i.spec.space).length;
-    if (pairs) hw.set('vida-komsu', { key: 'vida-komsu', name: 'Dolapları birbirine bağlama vidası 4×30, havşa baş', qty: pairs * 4, unit: 'adet', note: 'Birleşim vidasıyla aynı' });
-    if (isles) hw.set('kosebent-zemin', { key: 'kosebent-zemin', name: 'Zemin köşebendi, dübel ve vidasıyla', qty: isles * 2, unit: 'adet', note: 'Adayı zemine sabitler' });
+    if (pairs) hw.set('vida-komsu', { key: 'vida-komsu', name: cev('Dolapları birbirine bağlama vidası 4×30, havşa baş'), qty: pairs * 4, unit: 'adet', note: cev('Birleşim vidasıyla aynı') });
+    if (isles) hw.set('kosebent-zemin', { key: 'kosebent-zemin', name: cev('Zemin köşebendi, dübel ve vidasıyla'), qty: isles * 2, unit: 'adet', note: cev('Adayı zemine sabitler') });
   }
   const list = [...shapes.values()].sort((a, b) => a.stock.localeCompare(b.stock) || b.cut.w * b.cut.h - a.cut.w * a.cut.h); list.forEach((s, i) => { s.code = `P${i + 1}`; for (const q of s.pieces) q.shape = s.code; });
   let pool = own.flatMap((q) => Array.from({ length: q.qty }, () => q));
@@ -72,12 +73,12 @@ function assemble(p: Project, sheet: SheetSize, cabinets: CabinetPlan[], partial
     const its: NestItem[] = here.flatMap((s) => s.pieces.map((q) => ({ id: q.id, w: s.cut.w, h: s.cut.h, rotate: locked ? s.part.grain === 'y' : ('free' as const) })));
     // elde kalan bir parça iki levha türünde sayılmaz
     const t = key.startsWith('govde-') ? mat.t : mat.tFront, mine = pool.filter((q) => q.finish === f.id && Math.abs(q.t - t) < 0.05), result = nest(its, sheet, its.length > 120 ? 20 : 60, mine), gone = new Set(result.sizes.flatMap((q) => (q.own === undefined ? [] : [q.own]))); pool = [...pool.filter((q) => !mine.includes(q)), ...mine.filter((_, i) => !gone.has(i))];
-    return { key, name: raw ? 'Ham MDF levha, boyanacak kapaklar' : `${both ? 'Gövde ve kapak levhası' : front ? 'Kapak levhası' : 'Gövde levhası'}, ${f.name}`, short: `${both ? f.name : front ? `Kapak${fronts > 1 ? ` ${f.name}` : ''}` : 'Gövde'} levha`, file: both ? `${f.id}-${t}` : key, finish: f.id, t, color: f.color, sheet, result };
+    return { key, name: raw ? cev('Ham MDF levha, boyanacak kapaklar') : `${both ? cev('Gövde ve kapak levhası') : front ? cev('Kapak levhası') : cev('Gövde levhası')}, ${f.name}`, short: cev('{a} levha', { a: both ? f.name : front ? `${cev('Kapak')}${fronts > 1 ? ` ${f.name}` : ''}` : cev('Gövde') }), file: both ? `${f.id}-${t}` : key, finish: f.id, t, color: f.color, sheet, result };
   });
   const bm = (on: (s: Shape) => boolean) => (list.filter(on).reduce((a, s) => a + bandLength(s.part) * s.pieces.length, 0) / 1000) * 1.1;
   return {
     project: p, cabinets, shapes: list, pieces, stocks, hardware: [...hw.values()], partial, problems: issues, angled: !partial && plinthRuns(p).some((r) => (r.meets.left && r.f0 !== r.x0) || (r.meets.right && r.f1 !== r.x1)),
-    bands: [{ key: 'bant-govde', name: `Gövde ön kenar bandı, ${finish(p.style.carcass).name}`, t: mat.bandCarcass, m: Math.ceil(bm((s) => s.part.stock === 'carcass')) }, ...[...colors].map((front) => ({ key: `bant-kapak${tail(front)}`, name: `Kapak bandı, ${finish(front).name}`, t: mat.bandFront, m: Math.ceil(bm((s) => s.part.stock === 'front' && s.finish === front)) }))].filter((b) => b.m > 0),
+    bands: [{ key: 'bant-govde', name: cev('Gövde ön kenar bandı, {name}', { name: finish(p.style.carcass).name }), t: mat.bandCarcass, m: Math.ceil(bm((s) => s.part.stock === 'carcass')) }, ...[...colors].map((front) => ({ key: `bant-kapak${tail(front)}`, name: cev('Kapak bandı, {name}', { name: finish(front).name }), t: mat.bandFront, m: Math.ceil(bm((s) => s.part.stock === 'front' && s.finish === front)) }))].filter((b) => b.m > 0),
     paint: [...area].map(([k, a]) => ({ finish: k, area: a })), worktop: partial ? [] : worktops(p), splash: partial ? [] : splashes(p),
   };
 }

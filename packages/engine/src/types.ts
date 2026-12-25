@@ -55,7 +55,8 @@ export interface Zone {
   /** İç yükseklik; 'auto' kalan yüksekliği alır (dolap başına tam bir tane) */
   h: number | 'auto';
   doors?: 1 | 2;
-  hinge?: 'left' | 'right';
+  /** top: kapak yukarı kalkar. Yalnız üst ve boy dolabının en üst bölmesinde, tek kapakta */
+  hinge?: 'left' | 'right' | 'top';
   shelves?: number;
   drawers?: number;
   /** 'topSmall': en üstteki çekmece alçak, alttakiler yüksek */
@@ -65,7 +66,7 @@ export interface Zone {
 }
 export type ModuleType =
   | 'base1' | 'base2' | 'drawer' | 'combo' | 'sink' | 'oven' | 'corner'
-  | 'wall' | 'wallShort' | 'wallOpen' | 'wallCorner'
+  | 'wall' | 'wallShort' | 'wallLift' | 'wallOpen' | 'wallCorner'
   | 'fridge' | 'pantry' | 'tallOven'
   | 'dishwasher' | 'washer' | 'range' | 'fridgeFree' | 'hood' | 'filler';
 /** Gövdesi olmayan yerler: cihaz boşluğu ya da dolgu parçası */

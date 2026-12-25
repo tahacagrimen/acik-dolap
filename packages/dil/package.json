@@ -1,0 +1,11 @@
+{
+  "name": "@acik-dolap/dil",
+  "version": "0.9.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./sozluk": "./src/sozluk.ts"
+  }
+}

@@ -29,6 +29,8 @@ Açık Dolap tek bir statik sitedir. Tasarım, hesap ve dosya üretimi kullanıc
 
 Klasörlerdeki `index.html` dosyaları yer tutucudur. `site/eklenti.ts` derlemede her sayfayı React ile HTML'e çevirir; metin sayfaları JavaScript beklemeden açılır. Katalogdaki çizimler, SSS'deki ölçüler ve tanıtımdaki sayılar motordan okunur, elle yazılmaz. `test/sayfalar.test.ts` bütün iç bağlantıların var olan sayfaya ve bölüme gittiğini denetler.
 
+Türkçe sayfalar kökte, öbür diller kendi klasöründedir: `/en/`, `/de/`, `/fr/`, `/es/`, `/it/`. Alt sayfaların adı bu dillerde İngilizcedir (`/de/planner/`, `/fr/faq/`). Klasörlerde yer tutucu yoktur; `vite.config.ts` aynı sayfaları her dil için yeniden üretir.
+
 `#` sonrası (`src/route.ts`):
 
 - `/#k=…` etiketteki kurulum, `/#p=…` paylaşılan tasarım. İkisi de **sitenin kök adresiyle** dağıtılır; kök sayfa `yonlendir.js` ile planlayıcıya aktarır. Bu iki biçim değişmez, basılmış etiket hep çalışır.
@@ -36,6 +38,14 @@ Klasörlerdeki `index.html` dosyaları yer tutucudur. `site/eklenti.ts` derlemed
 - `/projeler/#yeni`, `#hazir`, `#hazir=<ad>,<kapak>,<renk>` başlangıç penceresi ve hazır mutfaklar.
 
 Proje kartlarının resmi `scene/Shot.tsx` ile ekran dışında çekilir ve IndexedDB'de saklanır; proje değişince yenilenir.
+
+## Diller
+
+- Türkçe metin hem kaynak hem anahtardır: `cev('Kapak')`. Çeviriler `packages/dil/sozluk/*.json` içindedir; eksik çeviri Türkçe görünür. Yer tutucu, çoğul ve bağlam kuralları [katkı rehberinde](../CONTRIBUTING.md#çeviri).
+- Dil sayfa açılırken bellidir ve değişmez. Sayfa, asıl betikten önce o dilin sözlüğünü (`assets/dil-de-….js`) yükler ve `globalThis.__acikDolapDil` alanına koyar; Web Worker aynı sözlüğü ilk iletiyle alır. Bu yüzden `cev` modüllerin en üstünde, sabitlerin içinde de kullanılabilir.
+- İşlem adları, birimler ve DXF katman sözcükleri kodda Türkçe kimlik olarak durur, yalnız gösterildiği yerde çevrilir. Proje dosyası, etiket numaraları ve etiketteki bağlantı dile bağlı değildir.
+- Etiketteki ve paylaşılan bağlantı hep sitenin köküne gider. `yonlendir.js`, ziyaretçi daha önce bir dil seçtiyse o dilin planlayıcısını açar. Tarayıcının dili farklıysa sayfa kendiliğinden değişmez, üstte bir öneri çıkar.
+- Her dilin internetsiz önbelleği ayrıdır; yalnız kullanılan dilin dosyaları saklanır.
 
 ## Veri akışı
 
@@ -83,6 +93,10 @@ Model iki basamaklıdır: dolabın kendi modeli (`item.spec.door`), sonra genel 
 
 Desen iç yüz işlendikten sonra, kapak çevrilip ayrı programla açılır; levhanın programında yoktur. `thinSpots` iki yüzün arasında en az 4,5 mm kaldığını denetler. Derin göbekli çekmecede vidalar kutunun yanına yaklaşıp çerçevenin altına girer, sığ desende öne daha az girer (`drawerFix`). Yer kalmıyorsa kapak düz kesilir ve `door-plain` bildirimi çıkar. Ahşap desenli levhaya desen işlenmez, kapak düz kesilir. Aynı renkte bir kapak bile desenliyse o rengin bütün kapakları ham levhaya geçer (`paintedColors`), renk tonları tutsun diye.
 
+## Kalkar kapak
+
+Üst dolabın ve boy dolabının en üstteki tek kapağında menteşe `top` olabilir (`isLift`). Menteşe tabanlarının delikleri yan panel yerine üst panelin iç yüzüne açılır. Üst panel dolabın tepesinden `JOINT.lip` kadar aşağıda olduğu için kapaktaki menteşe tasları da o kadar aşağı iner. Bölmede raf olmaz, amortisör yan panelde yer ister. Amortisörün yeri ve gücü markaya göre değiştiğinden dosyada deliği yoktur; satın alma listesinde kapağın ağırlığı ve yüksekliğiyle yazar.
+
 ## Tesisat ve kolon
 
 Oda bilgisi dolaba `specOf` ile iner: proje dosyasında dolabın kendi `spec` alanı değişmez, üretilecek dolap her seferinde odadan hesaplanır. Dolap ya da tesisat kaydırılınca açıklık da kendiliğinden yer değiştirir.
@@ -114,6 +128,7 @@ Birlikte seçilen dolapların kuralları `planner/group.ts` içindedir. `team`, 
 | `acik-dolap:cnc` | Levha ve takım ayarı, frezelerin ölçülen çapı (değiştirildiyse) |
 | `acik-dolap:artan` | Elde kalan levha parçaları |
 | `acik-dolap:yedek` | Son yedeğin tarihi |
+| `acik-dolap:dil` | Ziyaretçinin seçtiği dil; yalnız kendisi seçince yazılır |
 | IndexedDB `acik-dolap` | Proje kartlarının resimleri; silinirse yeniden çekilir |
 
 Silinen proje listede işaretlenir, 30 gün sonra açılışta temizlenir (`library.ts`, `tidy`). Listeden düşmüş ama verisi duran proje de orada geri konur.
@@ -132,6 +147,8 @@ Katman adı işlemi söyler. Derinlikte virgül yerine alt çizgi kullanılır.
 | `CEP_D35_Z13` | Ø35 cep, 13 mm derin |
 | `..._BOY` | Boydan boya |
 | `DESEN_...` | Kapağın dış yüzündeki desen; yalnız `desen` klasöründeki dosyalarda |
+
+Katman sözcükleri indirilen dile göre çevrilir (`KESIM_DIS` İngilizcede `CUT_OUTER`, Almancada `SCHNITT_AUSSEN`); takım ve derinlik kısmı aynıdır. Hepsi aksansız büyük harftir.
 
 DXF, en geniş uyum için R12 biçimindedir.
 
@@ -170,7 +187,9 @@ Kalın (salgılı) takım tek kanalı daraltamaz, orada kanal takım kadar geni�
 | Açıklık tesisatla birlikte yer değiştiriyor; kolonun önünde ön yüz ve tezgâh yerinde kalıyor | `packages/planner/test/uydurma.test.ts` |
 | Tezgâh arası 24 farklı yerleşimde hiçbir dolaba, kapıya ve pencereye girmiyor | `tezgaharasi.test.ts` |
 | Silme, geri alma, kopya, yedek ve dolu depoda proje kaybolmuyor; paylaşım bağlantısı aynı tasarımı açıyor | `apps/web/test/kitaplik.test.ts` |
-| Sitedeki bütün iç bağlantılar, başlıklar ve resimler yerinde | `apps/web/test/sayfalar.test.ts` |
+| Sitedeki bütün iç bağlantılar, başlıklar ve resimler altı dilde de yerinde | `apps/web/test/sayfalar.test.ts` |
+| Her metnin beş çevirisi var, yer tutucular aynı, `cev` dışında Türkçe yazı kalmamış | `packages/dil/test` |
+| Paketteki her dosya beş dilde de aynı parçaları, aynı çizgileri ve aynı G-code hareketlerini taşıyor; Türkçe sözcük kalmıyor | `packages/exporters/test/diller.test.ts` |
 | Altı hazır mutfak hatasız ve üretilebilir | `packages/planner/test/hazir.test.ts` |
 | DXF'ler bağımsız bir kütüphaneyle (ezdxf) hatasız açılıyor | CI |
 

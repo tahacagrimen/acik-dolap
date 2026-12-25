@@ -1,3 +1,4 @@
+import { cev } from '@acik-dolap/dil';
 import { COVER_MIN, DEFAULT_MATERIAL, buildCabinet, limitsOf, moduleDef, type Cabinet, type CabinetSpec, type Material, type ModuleType, type Vec2 } from '@acik-dolap/engine';
 import { FRONT_DEPTH, UTILITY_NAMES, WALL_Z, at, angleOf, block, bounds, clip, columnBlock, corner, fits, freeWall, hasHob, hasPlinth, hasTop, inside, itemBlock, line, nearWalls, next, openSpans, overlap, prev, range, square, swing, toWall, wallLength, walls, type Block, type Item, type Project, type Room, type Wall } from './room.ts';
 import { specOf, yieldTo } from './fit.ts';
@@ -7,19 +8,19 @@ export const material = (p: Pick<Project, 'style'>): Material => { const s = p.s
 export interface Problem { level: 'error' | 'warn' | 'hint'; item?: string; text: string; /** layout: yerleşimle ilgili, tasarım ekranında gösterilir. part: üretimden önce bilinmesi gereken */ from: 'layout' | 'part' }
 function obstacles(r: Room): { b: Block; text: string }[] {
   // kapı önünde 60 cm, pencere önünde yalnız pencereyi kapatan dolap engellenir
-  return r.openings.map((q) => ({ b: block(r, q.wall, q.x, q.x + q.w, 0, q.kind === 'door' ? 600 : 200, q.sill, q.sill + q.h), text: q.kind === 'door' ? 'Kapının önünü kapatıyor.' : 'Pencerenin önünü kapatıyor.' }));
+  return r.openings.map((q) => ({ b: block(r, q.wall, q.x, q.x + q.w, 0, q.kind === 'door' ? 600 : 200, q.sill, q.sill + q.h), text: q.kind === 'door' ? cev('Kapının önünü kapatıyor.') : cev('Pencerenin önünü kapatıyor.') }));
 }
 const base = (r: Room, i: Item): Vec2[] => { const o = i.off ?? 0; return [at(r, i.wall, i.x, o), at(r, i.wall, i.x + i.spec.W, o), at(r, i.wall, i.x + i.spec.W, o + i.spec.D), at(r, i.wall, i.x, o + i.spec.D)]; };
 const inRoom = (r: Room, i: Item) => (i.off !== undefined || (i.x >= -0.5 && i.x + i.spec.W <= wallLength(r, i.wall) + 0.5)) && fits(r, base(r, i));
 export function itemProblems(p: Project, i: Item): string[] {
   const b = itemBlock(p, i), o: string[] = [];
-  if (!inRoom(p.room, i)) o.push(i.off !== undefined ? 'Odanın dışına taşıyor.' : 'Duvarın dışına taşıyor.');
-  if (b.z1 > p.room.h) o.push('Tavana sığmıyor.');
-  if (i.off !== undefined && i.spec.mount !== 'base') o.push('Duvardan ayrı yalnız alt dolap durabilir.');
+  if (!inRoom(p.room, i)) o.push(i.off !== undefined ? cev('Odanın dışına taşıyor.') : cev('Duvarın dışına taşıyor.'));
+  if (b.z1 > p.room.h) o.push(cev('Tavana sığmıyor.'));
+  if (i.off !== undefined && i.spec.mount !== 'base') o.push(cev('Duvardan ayrı yalnız alt dolap durabilir.'));
   for (const q of obstacles(p.room)) if (overlap(b, q.b)) o.push(q.text);
   // kolon engel değildir: yer varsa dolabın gövdesi kolonun önünde biter
   const y = p.room.columns.length ? yieldTo(p.room, i).why : undefined; if (y) o.push(y);
-  if (p.items.some((k) => k.id !== i.id && overlap(b, itemBlock(p, k)))) o.push('Başka bir dolapla çakışıyor.');
+  if (p.items.some((k) => k.id !== i.id && overlap(b, itemBlock(p, k)))) o.push(cev('Başka bir dolapla çakışıyor.'));
   return [...new Set(o)];
 }
 /** Bir çizgiden bir yöne doğru, lo–hi şeridindeki ilk engele uzaklık. axis 0: duvar boyunca, 1: duvardan odaya */
@@ -127,26 +128,26 @@ export function problems(p: Project): Problem[] {
     for (const t of itemProblems(p, i)) add('error', i, t);
     for (const q of cabinetIn(p, i).notices) if (q.level !== 'info') add(q.level, i, q.text, q.code.startsWith('pass') ? 'layout' : 'part');
     // köşedeki dolabın yan paneli komşu duvardaki tesisatı örter; vidaların geçtiği bu panelde yer açılmaz
-    if (!i.spec.space && i.off === undefined) { const b = itemBlock(p, i); for (const u of p.room.utilities) if (u.cut !== false && u.wall !== i.wall && u.z > b.z0 && u.z < b.z1 && inside(b.p, at(p.room, u.wall, u.x, 15))) add('warn', i, `${UTILITY_NAMES[u.kind]} bu dolabın yan panelinin arkasında kalıyor, orada yer açılamaz. Dolabı ya da tesisatı kaydır.`); }
+    if (!i.spec.space && i.off === undefined) { const b = itemBlock(p, i); for (const u of p.room.utilities) if (u.cut !== false && u.wall !== i.wall && u.z > b.z0 && u.z < b.z1 && inside(b.p, at(p.room, u.wall, u.x, 15))) add('warn', i, cev('{a} bu dolabın yan panelinin arkasında kalıyor, orada yer açılamaz. Dolabı ya da tesisatı kaydır.', { a: UTILITY_NAMES[u.kind] })); }
   }
   const near = (i: Item, kind: string) => !p.room.utilities.some((u) => u.kind === kind) || p.room.utilities.some((u) => u.kind === kind && u.wall === i.wall && u.x > i.x - 300 && u.x < i.x + i.spec.W + 300);
   const above = (i: Item) => p.items.filter((k) => k.spec.mount === 'wall' && k.wall === i.wall && k.x < i.x + i.spec.W - 5 && k.x + k.spec.W > i.x + 5);
   for (const i of p.items) {
     const s = i.spec; if (s.space === 'filler') continue;
-    if (s.type === 'sink' && !near(i, 'water')) add('warn', i, 'Evye dolabı su çıkışından uzak.');
-    if (s.mount !== 'wall' && !itemProblems(p, i).length) for (const d of p.room.openings) if (swing(d) > 600 && overlap(itemBlock(p, i), block(p.room, d.wall, d.x, d.x + d.w, 600, swing(d), 0, d.h))) add('warn', i, `Kapının açılma alanına giriyor. Kapıyı dışa ya da öteki yana aç, yoksa dolaba çarpar.`);
-    if (s.mount !== 'wall') { const g = frontGap(p, i); if (g < AISLE) add('warn', i, `Önünde ${mm(g)} yer kalıyor. Rahat çalışmak için en az ${AISLE} mm bırak.`); }
+    if (s.type === 'sink' && !near(i, 'water')) add('warn', i, cev('Evye dolabı su çıkışından uzak.'));
+    if (s.mount !== 'wall' && !itemProblems(p, i).length) for (const d of p.room.openings) if (swing(d) > 600 && overlap(itemBlock(p, i), block(p.room, d.wall, d.x, d.x + d.w, 600, swing(d), 0, d.h))) add('warn', i, cev('Kapının açılma alanına giriyor. Kapıyı dışa ya da öteki yana aç, yoksa dolaba çarpar.'));
+    if (s.mount !== 'wall') { const g = frontGap(p, i); if (g < AISLE) add('warn', i, cev('Önünde {g} yer kalıyor. Rahat çalışmak için en az {AISLE} mm bırak.', { g: mm(g), AISLE })); }
     if (s.mount === 'base' && i.off === undefined) {
       const top = i.z + s.H + p.style.top, up = above(i).filter((k) => k.spec.space !== 'filler');
       if (hasHob(s)) {
-        for (const k of up) { const g = k.z - top, hood = k.spec.space === 'hood', covered = !hood && up.some((q) => q.spec.space === 'hood' && q.z < k.z), min = hood ? HOOD_GAP : HOB_CABINET_GAP; if (!covered && g < min) add('warn', k, `Ocağın ${mm(g)} üstünde. ${hood ? 'Davlumbaz' : 'Dolap'} için en az ${min} mm bırak ve ocağın kılavuzuna bak.`); }
-        if (p.items.some((k) => k.spec.mount === 'tall' && sameRow(k, i) && (Math.abs(k.x - i.x - s.W) < 5 || Math.abs(k.x + k.spec.W - i.x) < 5))) add('warn', i, 'Ocak boy dolabına bitişik. Isıdan korumak için araya tezgâh bırak.');
-        if (p.room.openings.some((w) => w.kind === 'window' && w.wall === i.wall && w.x < i.x + s.W - 50 && w.x + w.w > i.x + 50)) add('warn', i, 'Ocak pencerenin önünde. Perde ve açılan kanat için tehlikeli olabilir.');
-      } else for (const k of up) { const g = k.z - top; if (k.spec.space !== 'hood' && g < SPLASH) add('warn', k, `Tezgâhla arasında ${mm(g)} var. En az ${SPLASH} mm bırak.`); }
+        for (const k of up) { const g = k.z - top, hood = k.spec.space === 'hood', covered = !hood && up.some((q) => q.spec.space === 'hood' && q.z < k.z), min = hood ? HOOD_GAP : HOB_CABINET_GAP; if (!covered && g < min) add('warn', k, cev('Ocağın {g} üstünde. {a} için en az {min} mm bırak ve ocağın kılavuzuna bak.', { g: mm(g), a: hood ? cev('Davlumbaz') : cev('Dolap'), min })); }
+        if (p.items.some((k) => k.spec.mount === 'tall' && sameRow(k, i) && (Math.abs(k.x - i.x - s.W) < 5 || Math.abs(k.x + k.spec.W - i.x) < 5))) add('warn', i, cev('Ocak boy dolabına bitişik. Isıdan korumak için araya tezgâh bırak.'));
+        if (p.room.openings.some((w) => w.kind === 'window' && w.wall === i.wall && w.x < i.x + s.W - 50 && w.x + w.w > i.x + 50)) add('warn', i, cev('Ocak pencerenin önünde. Perde ve açılan kanat için tehlikeli olabilir.'));
+      } else for (const k of up) { const g = k.z - top; if (k.spec.space !== 'hood' && g < SPLASH) add('warn', k, cev('Tezgâhla arasında {g} var. En az {SPLASH} mm bırak.', { g: mm(g), SPLASH })); }
     }
   }
-  for (const g of gaps(p)) add('hint', g.next, `Yanında ${mm(g.x1 - g.x0)} boşluk var. Dolgu parçasıyla kapat.`);
-  const open = p.items.filter((i) => exposed(p, i).length); if (open.length) o.push({ level: 'hint', from: 'layout', item: open[0]!.id, text: `${open.map((i) => label.get(i.id)).join(', ')}: Açıkta kalan yan gövde renginde görünüyor. Görünen yan paneli ekle.` });
+  for (const g of gaps(p)) add('hint', g.next, cev('Yanında {a} boşluk var. Dolgu parçasıyla kapat.', { a: mm(g.x1 - g.x0) }));
+  const open = p.items.filter((i) => exposed(p, i).length); if (open.length) o.push({ level: 'hint', from: 'layout', item: open[0]!.id, text: cev('{a}: Açıkta kalan yan gövde renginde görünüyor. Görünen yan paneli ekle.', { a: open.map((i) => label.get(i.id)).join(', ') }) });
   return o;
 }
 /** D1, D2 dolaplar; C1 cihaz yerleri; K1 dolgu parçaları. Aynı düzen hep aynı numarayı verir. */

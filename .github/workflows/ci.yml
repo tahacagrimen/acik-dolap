@@ -48,6 +48,11 @@ jobs:
       - name: Bütün sayfalar açılıyor mu
         run: |
           for s in projeler planla katalog rehber sss yenilikler gizlilik; do curl -fsS "localhost:8080/$s/" | grep -q '<html lang="tr"'; curl -sSI "localhost:8080/$s" | grep -qi "^location: /$s/"; done
+          for d in en de fr es it; do
+            for s in '' projects/ planner/ catalog/ guide/ faq/ whats-new/ privacy/; do curl -fsS "localhost:8080/$d/$s" | grep -q "<html lang=\"$d\""; done
+            curl -fsS "localhost:8080/$d/manifest.json" | grep -q '"start_url"'
+            curl -sSI "localhost:8080/$d/faq" | grep -qi "^location: /$d/faq/"
+          done
           test "$(curl -sS -o /tmp/yok.html -w '%{http_code}' localhost:8080/olmayan/sayfa)" = 404
           grep -q 'Açık Dolap' /tmp/yok.html
   yayinla:

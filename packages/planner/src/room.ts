@@ -1,3 +1,4 @@
+import { cev } from '@acik-dolap/dil';
 import type { CabinetSpec, DoorModel, Fittings, Handle, Mat, Vec2, Vec3 } from '@acik-dolap/engine';
 import { frame } from '@acik-dolap/engine';
 /**
@@ -10,14 +11,14 @@ export const FREE = 1000;
 export const isFree = (w: Wall) => w >= FREE;
 export const freeWall = (deg: number): Wall => FREE + (((Math.round(deg) % 360) + 360) % 360);
 export const wallLetter = (w: Wall) => String.fromCharCode(65 + (w % 26)) + (w >= 26 ? Math.floor(w / 26) : '');
-export const wallName = (w: Wall) => (isFree(w) ? 'Ada' : `${wallLetter(w)} duvarı`);
+export const wallName = (w: Wall) => (isFree(w) ? cev('Ada') : cev('{w} duvarı', { w: wallLetter(w) }));
 /** swing: tek kanat, double: çift kanat, slide: sürgü, none: kapısız geçiş */
 export type Leaf = 'swing' | 'double' | 'slide' | 'none';
 export interface Opening { id: string; kind: 'door' | 'window'; wall: Wall; x: number; w: number; h: number; sill: number; leaf?: Leaf; /** odadan bakınca menteşe tarafı */ hinge?: 'left' | 'right'; /** dışarı açılır */ out?: boolean }
 /** round: tesisat borusu; w çapıdır */
 export interface Column { id: string; x: number; y: number; w: number; d: number; round?: boolean }
 export type UtilityKind = 'water' | 'drain' | 'power' | 'gas';
-export const UTILITY_NAMES: Record<UtilityKind, string> = { water: 'Su', drain: 'Gider', power: 'Priz', gas: 'Gaz' };
+export const UTILITY_NAMES: Record<UtilityKind, string> = { water: cev('Su'), drain: cev('Gider'), power: cev('Priz'), gas: cev('Gaz') };
 /** w, h: dolabın arkasında açılacak yer; yoksa türünün alışılmış ölçüsü. cut false: yer açılmaz */
 export interface Utility { id: string; kind: UtilityKind; wall: Wall; x: number; z: number; w?: number; h?: number; cut?: boolean }
 /** pts: duvar köşeleri, üstten bakınca saat yönünde. i. duvar pts[i] ile pts[i+1] arasındadır. */

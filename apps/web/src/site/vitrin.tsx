@@ -1,3 +1,4 @@
+import { cev } from '@acik-dolap/dil';
 import { OrbitControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { TEMPLATES, dress, type Project } from '@acik-dolap/planner';
@@ -18,6 +19,6 @@ function Stage({ p, evening, onReady }: { p: Project; evening: boolean; onReady:
 }
 function Vitrin({ first, box, still }: { first: Partial<Pick>; box: HTMLElement; still: HTMLElement }) {
   const [v, setV] = useState<Pick>({ ...ILK, ...first }), base = useMemo(() => TEMPLATES.find((t) => t.id === TANITIM)!.make(), []), p = useMemo(() => dress(base, v), [base, v.door, v.front]);
-  return <><Denetim v={v} root="./" onPick={(x) => setV((s) => ({ ...s, ...x }))} />{createPortal(<div className="canli"><Canvas shadows="percentage" frameloop="demand" dpr={[1, 2]} camera={{ fov: 38, near: 0.05, far: 80 }} gl={{ toneMapping: NeutralToneMapping, toneMappingExposure: 1, alpha: true }} aria-label="Döndürülebilen 3 boyutlu mutfak"><Stage p={p} evening={v.evening} onReady={() => still.classList.add('gizli')} /></Canvas></div>, box)}</>;
+  return <><Denetim v={v} root="./" onPick={(x) => setV((s) => ({ ...s, ...x }))} />{createPortal(<div className="canli"><Canvas shadows="percentage" frameloop="demand" dpr={[1, 2]} camera={{ fov: 38, near: 0.05, far: 80 }} gl={{ toneMapping: NeutralToneMapping, toneMappingExposure: 1, alpha: true }} aria-label={cev('Döndürülebilen 3 boyutlu mutfak')}><Stage p={p} evening={v.evening} onReady={() => still.classList.add('gizli')} /></Canvas></div>, box)}</>;
 }
 export function mount(first: Partial<Pick>) { const box = document.querySelector<HTMLElement>('#vitrin .sahne')!; createRoot(document.getElementById('denetim')!).render(<Vitrin first={first} box={box} still={box.querySelector('img')!} />); }

@@ -1,3 +1,4 @@
+import { cev } from '@acik-dolap/dil';
 import { limitsOf, type Vec2, type Vec3 } from '@acik-dolap/engine';
 import { bays, canStand, hold, hoods, mates, type Held, type Ray } from './drag.ts';
 import { cabinetIn, detach, gapsAround, itemProblems, orient, setWidth, snap, stopsOf, uid, withCover } from './place.ts';
@@ -55,13 +56,13 @@ export function settleTeam(p: Project, m: readonly Item[], v: Item, rawX: number
   }
   const dz = m.every(high) ? v.z - i.z : 0, rel = m.map((k, n): Item => { if (!n) return { ...v, x: 0 }; const { off: _, ...q } = back(p, k, false); return { ...q, wall: v.wall, x: k.x - i.x, z: k.z + dz }; });
   const L = wallLength(r, v.wall), lo = -Math.min(...rel.map((k) => k.x)), hi = L - Math.max(...rel.map(right)), put = (X: number) => rel.map((k) => orient(r, { ...k, x: round(X + k.x) })), test = (X: number) => trouble(rest, put(X)), raw = Math.max(lo, Math.min(Math.max(lo, hi), rawX));
-  if (hi < lo - 0.5) return { p: merge(p, put(raw)), bad: 'Bu duvar seçilen sıra için kısa.' };
+  if (hi < lo - 0.5) return { p: merge(p, put(raw)), bad: cev('Bu duvar seçilen sıra için kısa.') };
   if (o.free && !test(Math.round(raw))) return { p: merge(p, put(Math.round(raw))) };
   const by = (a: number, b: number) => Math.abs(a - raw) - Math.abs(b - raw), stops = rel.map((k) => { const s = stopsOf(rest, k); return { hard: s.hard.map((q) => q - k.x), soft: s.soft.map((q) => q - k.x) }; }), inside = (X: number) => X >= lo - 0.5 && X <= hi + 0.5, hard = [lo, hi, ...stops.flatMap((s) => s.hard)].filter(inside).sort(by), soft = stops.flatMap((s) => s.soft).filter(inside).sort(by), grid = Math.max(lo, Math.min(hi, Math.round(raw / 10) * 10));
   // tutulup az oynatılan sıra kendi yerinde kalır
   const same = v.wall === i.wall && i.off === undefined, home = same && Math.abs(i.x - raw) < reach / 2 && !test(i.x) ? i.x : undefined, X = home ?? hard.find((q) => Math.abs(q - raw) <= reach && !test(q)) ?? soft.find((q) => Math.abs(q - raw) <= reach / 2 && !test(q)) ?? (test(grid) ? hard.find((q) => !test(q)) : grid), costA = X === undefined ? Infinity : Math.abs(X - raw);
   if (costA > reach) { const b = shoveTeam(p, rest, rel, raw); if (b) { const cost = b.items.reduce((s, k) => { const old = k.id === i.id ? raw : p.items.find((q) => q.id === k.id)?.x; return old === undefined || (k.id !== i.id && m.some((q) => q.id === k.id)) ? s : s + Math.abs(k.x - old) * (k.id === i.id ? 1 : 0.15); }, 0); if (cost < costA) return { p: b }; } }
-  if (X !== undefined && costA < 900) return { p: merge(p, put(X)) }; return { p: merge(p, put(grid)), bad: test(grid) ?? 'Bu duvarda yer yok.' };
+  if (X !== undefined && costA < 900) return { p: merge(p, put(X)) }; return { p: merge(p, put(grid)), bad: test(grid) ?? cev('Bu duvarda yer yok.') };
 }
 /** Birlikte seçilenleri tutar; sürükleme kuralları tek dolapla aynıdır */
 export function holdTeam(p: Project, ids: readonly string[], key: string, ray: Ray, flat: boolean, hit?: Vec3): Held | undefined {
@@ -95,9 +96,9 @@ export function copyTeam(p: Project, ids: readonly string[], key: string): { p: 
 const FIXED = new Set(['oven', 'tallOven', 'fridge']);
 /** Yan yana duran dolapların gövde genişliğini eşitler; sıranın iki ucu yerinde kalır. Olmuyorsa nedeni döner. */
 export function evenWidths(p: Project, ids: readonly string[]): Project | string {
-  const m = p.items.filter((k) => ids.includes(k.id)).sort((a, b) => a.x - b.x), i = m[0], tF = p.style.tFront; if (!i || m.length < 2) return 'En az iki dolap seç.';
-  if (m.some((k) => k !== i && !mates(k, i))) return 'Yalnız aynı sıradaki dolaplar eşitlenir.'; if (m.some((k) => k.spec.space || k.spec.blind || FIXED.has(k.spec.type))) return 'Cihaz ve köşe dolaplarının genişliği eşitlenmez.'; if (m.some((k, n) => n && k.x - right(m[n - 1]!) > 5)) return 'Dolaplar yan yana ve bitişik olmalı.';
-  const pad = (k: Item) => (k.spec.covers?.left ? tF : 0) + (k.spec.covers?.right ? tF : 0), body = Math.floor(((right(m.at(-1)!) - i.x - m.reduce((s, k) => s + pad(k), 0)) / m.length) * 10 + 1e-6) / 10; if (m.some((k) => { const l = limitsOf(k.spec).W; return body < l[0] || body > l[1]; })) return `Her birine ${Math.round(body)} mm düşüyor; bu ölçü sınırın dışında.`;
+  const m = p.items.filter((k) => ids.includes(k.id)).sort((a, b) => a.x - b.x), i = m[0], tF = p.style.tFront; if (!i || m.length < 2) return cev('En az iki dolap seç.');
+  if (m.some((k) => k !== i && !mates(k, i))) return cev('Yalnız aynı sıradaki dolaplar eşitlenir.'); if (m.some((k) => k.spec.space || k.spec.blind || FIXED.has(k.spec.type))) return cev('Cihaz ve köşe dolaplarının genişliği eşitlenmez.'); if (m.some((k, n) => n && k.x - right(m[n - 1]!) > 5)) return cev('Dolaplar yan yana ve bitişik olmalı.');
+  const pad = (k: Item) => (k.spec.covers?.left ? tF : 0) + (k.spec.covers?.right ? tF : 0), body = Math.floor(((right(m.at(-1)!) - i.x - m.reduce((s, k) => s + pad(k), 0)) / m.length) * 10 + 1e-6) / 10; if (m.some((k) => { const l = limitsOf(k.spec).W; return body < l[0] || body > l[1]; })) return cev('Her birine {body} mm düşüyor; bu ölçü sınırın dışında.', { body: Math.round(body) });
   let x = i.x; const n = m.map((k): Item => { const spec = structuredClone(k.spec); setWidth(spec, round(body + pad(k)), tF); const q = { ...k, spec, x: round(x) }; x += spec.W; return q; }), q = merge(p, n);
   const err = n.map((k) => cabinetIn(p, k).notices.find((t) => t.level === 'error')?.text).find(Boolean); return err ?? hoods(p, q);
 }

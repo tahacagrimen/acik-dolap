@@ -1,3 +1,4 @@
+import { cev } from '@acik-dolap/dil';
 import { limitsOf, moduleDef, type ModuleType, type Vec2, type Vec3 } from '@acik-dolap/engine';
 import { canYield } from './fit.ts';
 import { itemProblems, mountZ, setWidth, snap, turn, uid, withCover } from './place.ts';
@@ -41,7 +42,7 @@ export function hold(p: Project, key: string, ray: Ray, flat: boolean, hit?: Vec
   if (ref.kind === 'utility') return { ...h, dx: toWall(p.room, ref.v.wall, P)[0] - ref.v.x, dz: zg - ref.v.z };
   if (ref.kind === 'column') return { ...h, dx: P[0] - ref.v.x, dy: P[1] - ref.v.y }; return h;
 }
-export const DOORS: Record<Leaf, [name: string, w: number]> = { swing: ['Tek kanat kapı', 900], double: ['Çift kanat kapı', 1500], slide: ['Sürgülü kapı', 1600], none: ['Kapısız geçiş', 1000] };
+export const DOORS: Record<Leaf, [name: string, w: number]> = { swing: [cev('Tek kanat kapı'), 900], double: [cev('Çift kanat kapı'), 1500], slide: [cev('Sürgülü kapı'), 1600], none: [cev('Kapısız geçiş'), 1000] };
 export const newOpening = (f: { door: Leaf } | { window: number }): Opening => ('door' in f ? { id: uid('k'), kind: 'door', wall: 0, x: 0, w: DOORS[f.door][1], h: 2100, sill: 0, leaf: f.door } : { id: uid('p'), kind: 'window', wall: 0, x: 0, w: f.window, h: 1100, sill: 1000 });
 /** Katalogdan tutulan yeni nesne; ortasından tutulur */
 export function take(p: Project, f: Fresh, flat: boolean): Held {
@@ -60,7 +61,7 @@ export function drag(h: Held, ray: Ray, free = false, reach = 60): Step | undefi
   if (ref.kind === 'opening' || ref.kind === 'utility') {
     const hit = h.flat ? undefined : wallHit(r, ray), P = level(ray, 0)?.P, near = hit ? undefined : P && nearWalls(r, P)[0]; if (!hit && !near) return undefined; if (near && h.fresh && !h.flat && !inside(r.pts, P!)) return undefined; const wall = hit?.wall ?? near!.wall, at0 = hit && ref.kind === 'opening' && h.dy > 1 ? onWall(r, wall, ray, h.dy) : undefined, x = (at0?.x ?? hit?.x ?? toWall(r, wall, P!)[0]) - h.dx, z = hit && (at0?.z ?? hit.z) - h.dz;
     if (ref.kind === 'utility') { const u: Utility = { ...ref.v, wall, x: Math.max(0, Math.min(wallLength(r, wall), ten(x, free))), z: z === undefined ? ref.v.z : Math.max(0, Math.min(r.h, ten(z, free))) }; return { key, p: { ...p, room: { ...r, utilities: put(r.utilities, u) } } }; }
-    const o = seat(r, ref.v, wall, x, z, free, reach); return { key, p: { ...p, room: { ...r, openings: put(r.openings, o ?? { ...ref.v, wall, x: Math.max(0, x) }) } }, ...(o ? {} : { bad: 'Bu duvarda yer yok.' }) };
+    const o = seat(r, ref.v, wall, x, z, free, reach); return { key, p: { ...p, room: { ...r, openings: put(r.openings, o ?? { ...ref.v, wall, x: Math.max(0, x) }) } }, ...(o ? {} : { bad: cev('Bu duvarda yer yok.') }) };
   }
   const f = level(ray, ref.kind === 'column' ? h.zg : 0)?.P; if (!f) return undefined;
   if (ref.kind === 'column') { const c = seatColumn(r, ref.v, f[0] - h.dx, f[1] - h.dy, free, reach); return { key, p: { ...p, room: { ...r, columns: put(r.columns, c) } } }; }
@@ -121,7 +122,7 @@ export function settle(p: Project, i: Item, rawX: number, o: { off?: number | un
   // tutulup az oynatılan dolap kendi yerinde kalır
   const home = p.items.find((k) => k.id === i.id && k.wall === i.wall && k.off === undefined && Math.abs(k.x - raw) < reach / 2), stay = home && { ...i, x: home.x }, a = stay && !itemProblems(rest, stay).length ? stay : snap(rest, i, raw, reach), okA = !itemProblems(rest, a).length, costA = okA ? Math.abs(a.x - raw) : Infinity, b = costA > reach ? shove(add({ ...i, x: raw }), { ...i, x: raw }) : undefined;
   const costB = b ? b.items.reduce((s, k) => { const old = k.id === i.id ? raw : p.items.find((q) => q.id === k.id)!.x; return s + Math.abs(k.x - old) * (k.id === i.id ? 1 : 0.15); }, 0) : Infinity;
-  if (b && costB < costA) return { p: b }; if (okA && costA < Math.max(900, i.spec.W * 1.5)) return { p: add(a) }; const n = { ...i, x: Math.round(raw / 10) * 10 }; return { p: add(n), bad: itemProblems(rest, n)[0] ?? 'Bu duvarda yer yok.' };
+  if (b && costB < costA) return { p: b }; if (okA && costA < Math.max(900, i.spec.W * 1.5)) return { p: add(a) }; const n = { ...i, x: Math.round(raw / 10) * 10 }; return { p: add(n), bad: itemProblems(rest, n)[0] ?? cev('Bu duvarda yer yok.') };
 }
 /** Ocağın üstündeki davlumbaz ocakla birlikte kayar */
 export function hoods(old: Project, p: Project): Project {
@@ -143,7 +144,7 @@ function dragItem(h: Held, i: Item, ray: Ray, free: boolean, reach: number): Ste
     if (hit && (!f || high(i) || hit.t < f.t)) { const q = onWall(r, hit.wall, ray, Math.max(0, h.fresh ? 0 : h.dy)); return wallAt(hit.wall, q.x - h.dx, lift(q.z - h.dz)); }
     const P = f?.P; if (!P) return undefined; const l = line(r, i.wall), C: Vec2 = h.fresh ? P : [P[0] + l.u[0] * (W / 2 - h.dx) + l.n[0] * (D / 2 - h.dy), P[1] + l.u[1] * (W / 2 - h.dx) + l.n[1] * (D / 2 - h.dy)], near = nearWalls(r, C), own = h.fresh ? undefined : near.find((k) => k.wall === i.wall);
     // kendi duvarından uzaklaşınca ya da ötekine iyice bastırınca duvar değişir
-    const k = own && own.dist < D / 2 + (h.flat ? 350 : 700) && inside(r.pts, C) && !(near[0]!.dist < Math.min(D, W) / 2 - 80) ? own : near[0]!; if (h.fresh && k.dist > (h.flat ? 900 : 3000)) return { key, p, bad: 'Dolabı bir duvara yaklaştır.' }; return wallAt(k.wall, turnBy(angleOf(r, k.wall), angleOf(r, i.wall)) < 45 && !h.fresh ? toWall(r, k.wall, P)[0] - h.dx : k.x - W / 2);
+    const k = own && own.dist < D / 2 + (h.flat ? 350 : 700) && inside(r.pts, C) && !(near[0]!.dist < Math.min(D, W) / 2 - 80) ? own : near[0]!; if (h.fresh && k.dist > (h.flat ? 900 : 3000)) return { key, p, bad: cev('Dolabı bir duvara yaklaştır.') }; return wallAt(k.wall, turnBy(angleOf(r, k.wall), angleOf(r, i.wall)) < 45 && !h.fresh ? toWall(r, k.wall, P)[0] - h.dx : k.x - W / 2);
   }
   if (lean && hit && (!f || hit.t < f.t)) return wallAt(hit.wall, hit.x - h.dx); if (!f) return undefined;
   const P = f.P, deg = h.fresh ? angleOf(r, nearWalls(r, P)[0]!.wall) : angleOf(r, i.wall), fw = freeWall(deg), l = line(r, fw), C: Vec2 = [P[0] + l.u[0] * (W / 2 - h.dx) + l.n[0] * (D / 2 - h.dy), P[1] + l.u[1] * (W / 2 - h.dx) + l.n[1] * (D / 2 - h.dy)], out = !inside(r.pts, C);

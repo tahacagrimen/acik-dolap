@@ -2,6 +2,7 @@ FROM node:22-alpine AS derle
 WORKDIR /src
 COPY package.json package-lock.json ./
 COPY apps/web/package.json apps/web/
+COPY packages/dil/package.json packages/dil/
 COPY packages/engine/package.json packages/engine/
 COPY packages/exporters/package.json packages/exporters/
 COPY packages/geometry/package.json packages/geometry/

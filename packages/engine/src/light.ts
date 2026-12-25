@@ -1,3 +1,4 @@
+import { cev } from '@acik-dolap/dil';
 import { JOINT, hole } from './joint.ts';
 import type { CabinetSpec, Material, Part } from './types.ts';
 /**
@@ -13,5 +14,5 @@ export function lightSpots(s: CabinetSpec, m: Pick<Material, 'tFront'>): number[
 }
 /** L boyunda, h yüksekliğinde çıta. at: köşebentlerin soldan (dolaba karşıdan bakınca) uzaklığı */
 export const lightPart = (L: number, h: number, at: number[], m: Pick<Material, 'tFront'>): Omit<Part, 'key' | 'code' | 'qty'> => ({
-  name: 'LED çıtası', role: 'light', size: [L, h, m.tFront], ops: at.map((x) => hole('Çıta köşebendi pilotu', L - x, h - (LIGHT.leg - JOINT.lip), 3, 11)), banding: { x0: true, x1: true, y0: true, y1: false }, grain: 'x', stock: 'front',
+  name: cev('LED çıtası'), role: 'light', size: [L, h, m.tFront], ops: at.map((x) => hole('Çıta köşebendi pilotu', L - x, h - (LIGHT.leg - JOINT.lip), 3, 11)), banding: { x0: true, x1: true, y0: true, y1: false }, grain: 'x', stock: 'front',
 });

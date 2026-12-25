@@ -2,6 +2,7 @@ import { pocketPath, type CutPart, type FaceOp, type Op, type Part, type Vec2 } 
 import { toSheet, type Placement } from '@acik-dolap/nesting';
 import type { Production, StockPlan } from '@acik-dolap/planner';
 import { shapeOf } from '@acik-dolap/planner';
+import { cev } from '@acik-dolap/dil';
 import { ascii, num } from './text.ts';
 
 const n2 = (v: number) => num(v, 2).replace('.', '_');
@@ -11,6 +12,8 @@ export function layerOf(o: Op): string {
   if (o.kind === 'hole') return `${o.d > 12 ? 'CEP' : 'DELIK'}_D${n2(o.d)}_${o.through ? 'BOY' : `Z${n2(o.depth)}`}`;
   return 'KESIM_IC';
 }
+/** Katman adının dosyaya ve belgelere yazılan hâli. Kod Türkçe adı kullanır. */
+export const kat = (l: string) => l.replace(/KESIM_DIS|KESIM_IC|FREZE|DELIK|DESEN|CEP|LEVHA|YAZI|BOY/g, (m) => cev(m));
 /** İkinci yüzün katmanları DESEN ile başlar: asıl levhanın işlemleriyle karışmaz */
 export const faceLayer = (o: FaceOp) => (o.kind === 'line' ? `DESEN_D${n2(o.tool)}_Z${n2(o.depth)}` : `DESEN_CEP_D${n2(2 * o.r)}_Z${n2(o.depth)}`);
 const COLOR = (l: string) => (l === 'KESIM_DIS' ? 7 : l === 'KESIM_IC' ? 1 : l === 'LEVHA' ? 8 : l.startsWith('DESEN') ? 2 : l === 'YAZI' ? 9 : l.startsWith('FREZE_D10') ? 5 : l.startsWith('FREZE') ? 4 : l.startsWith('DELIK') ? 3 : 6);
@@ -20,15 +23,15 @@ export class Dxf {
   private body: string[] = []; private layers = new Set<string>(); private box = [Infinity, Infinity, -Infinity, -Infinity];
   private g(...v: (string | number)[]) { for (let i = 0; i < v.length; i += 2) this.body.push(String(v[i]), typeof v[i + 1] === 'number' ? num(v[i + 1] as number) : String(v[i + 1])); }
   private see([x, y]: Vec2, r = 0) { this.box = [Math.min(this.box[0]!, x - r), Math.min(this.box[1]!, y - r), Math.max(this.box[2]!, x + r), Math.max(this.box[3]!, y + r)]; }
-  line(l: string, a: Vec2, b: Vec2) { this.layers.add(l); this.see(a); this.see(b); this.g(0, 'LINE', 8, l, 10, a[0], 20, a[1], 30, '0.0', 11, b[0], 21, b[1], 31, '0.0'); }
-  circle(l: string, c: Vec2, r: number) { this.layers.add(l); this.see(c, r); this.g(0, 'CIRCLE', 8, l, 10, c[0], 20, c[1], 30, '0.0', 40, r); }
-  poly(l: string, p: Vec2[]) { this.layers.add(l); this.g(0, 'POLYLINE', 8, l, 66, '1', 70, '1', 10, '0.0', 20, '0.0', 30, '0.0'); for (const q of p) { this.see(q); this.g(0, 'VERTEX', 8, l, 10, q[0], 20, q[1], 30, '0.0'); } this.g(0, 'SEQEND', 8, l); }
-  text(l: string, at: Vec2, h: number, s: string) { this.layers.add(l); this.g(0, 'TEXT', 8, l, 10, at[0], 20, at[1], 30, '0.0', 40, h, 1, ascii(s)); }
+  line(l: string, a: Vec2, b: Vec2) { this.layers.add(l); this.see(a); this.see(b); this.g(0, 'LINE', 8, kat(l), 10, a[0], 20, a[1], 30, '0.0', 11, b[0], 21, b[1], 31, '0.0'); }
+  circle(l: string, c: Vec2, r: number) { this.layers.add(l); this.see(c, r); this.g(0, 'CIRCLE', 8, kat(l), 10, c[0], 20, c[1], 30, '0.0', 40, r); }
+  poly(l: string, p: Vec2[]) { this.layers.add(l); this.g(0, 'POLYLINE', 8, kat(l), 66, '1', 70, '1', 10, '0.0', 20, '0.0', 30, '0.0'); for (const q of p) { this.see(q); this.g(0, 'VERTEX', 8, kat(l), 10, q[0], 20, q[1], 30, '0.0'); } this.g(0, 'SEQEND', 8, kat(l)); }
+  text(l: string, at: Vec2, h: number, s: string) { this.layers.add(l); this.g(0, 'TEXT', 8, kat(l), 10, at[0], 20, at[1], 30, '0.0', 40, h, 1, ascii(s)); }
   toString() {
     const h: string[] = [], p = (...v: (string | number)[]) => { for (let i = 0; i < v.length; i += 2) h.push(String(v[i]), typeof v[i + 1] === 'number' ? num(v[i + 1] as number) : String(v[i + 1])); }, b = this.box.map((v) => (Number.isFinite(v) ? v : 0)), L = [...this.layers].sort();
     p(0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1009', 9, '$INSUNITS', 70, '4', 9, '$MEASUREMENT', 70, '1', 9, '$EXTMIN', 10, b[0]!, 20, b[1]!, 30, '0.0', 9, '$EXTMAX', 10, b[2]!, 20, b[3]!, 30, '0.0', 0, 'ENDSEC');
     p(0, 'SECTION', 2, 'TABLES', 0, 'TABLE', 2, 'LTYPE', 70, '1', 0, 'LTYPE', 2, 'CONTINUOUS', 70, '0', 3, 'Solid line', 72, '65', 73, '0', 40, '0.0', 0, 'ENDTAB', 0, 'TABLE', 2, 'LAYER', 70, String(L.length));
-    for (const l of L) p(0, 'LAYER', 2, l, 70, '0', 62, String(COLOR(l)), 6, 'CONTINUOUS');
+    for (const l of L) p(0, 'LAYER', 2, kat(l), 70, '0', 62, String(COLOR(l)), 6, 'CONTINUOUS');
     p(0, 'ENDTAB', 0, 'ENDSEC', 0, 'SECTION', 2, 'ENTITIES');
     return [...h, ...this.body, '0', 'ENDSEC', '0', 'EOF', ''].join('\r\n');
   }

@@ -1,3 +1,4 @@
+import { cev } from '@acik-dolap/dil';
 import { parseProject, type Project } from '@acik-dolap/planner';
 /** Projeler bu tarayıcıda durur: her proje ayrı anahtarda, liste ayrı bir dizinde. del: çöp kutusuna atıldığı an */
 export interface Entry { id: string; name: string; at: number; count: number; del?: number }
@@ -29,7 +30,7 @@ export function store(id: string, p: Project, open = true): boolean {
 /** Listedeki bir başka projeyle karışmayan ad */
 export function freshName(name: string): string { const names = new Set(entries().map((e) => e.name)), base = name.replace(/ \d+$/, ''); let n = name; for (let k = 2; names.has(n); k++) n = `${base} ${k}`; return n; }
 export function rename(id: string, name: string): boolean { const p = load(id), t = name.trim().slice(0, 80); return !!p && !!t && (t === p.name || store(id, { ...p, name: t }, false)); }
-export function duplicate(id: string): string | undefined { const p = load(id), n = newId(); return p && store(n, { ...p, name: freshName(`${p.name} kopyası`.slice(0, 76)) }, false) ? n : undefined; }
+export function duplicate(id: string): string | undefined { const p = load(id), n = newId(); return p && store(n, { ...p, name: freshName(cev('{name} kopyası', { name: p.name }).slice(0, 76)) }, false) ? n : undefined; }
 const change = (id: string, f: (e: Entry) => Entry) => write(index().map((e) => (e.id === id ? f(e) : e)));
 /** Çöp kutusuna atar; proje KEEP_DAYS gün daha durur */
 export function discard(id: string) { change(id, (e) => ({ ...e, del: Date.now() })); if (get(OPEN) === id) drop(OPEN); }
@@ -56,13 +57,13 @@ export interface Backup { acikDolapYedek: 1; at: string; projects: Project[] }
 export const backup = (): Backup => ({ acikDolapYedek: 1, at: new Date().toISOString(), projects: entries().flatMap((e) => load(e.id) ?? []) });
 /** Dosyadan okunan proje ya da yedek. Bozuk olanlar atlanır, hiçbiri okunamıyorsa hata verir. */
 export function readFile(text: string): { projects: Project[]; bad: number } {
-  let x: unknown; try { x = JSON.parse(text); } catch { throw new Error('Bu dosya bir proje dosyası değil.'); }
+  let x: unknown; try { x = JSON.parse(text); } catch { throw new Error(cev('Bu dosya bir proje dosyası değil.')); }
   const list = x && typeof x === 'object' && 'acikDolapYedek' in x ? (x as Backup).projects : undefined; if (!list) return { projects: [parseProject(x)], bad: 0 };
-  if (!Array.isArray(list) || !list.length) throw new Error('Yedek dosyasında proje yok.'); const projects: Project[] = []; for (const q of list.slice(0, 500)) try { projects.push(parseProject(q)); } catch { /* sayılır */ }
-  if (!projects.length) throw new Error('Yedekteki projeler okunamadı.'); return { projects, bad: list.length - projects.length };
+  if (!Array.isArray(list) || !list.length) throw new Error(cev('Yedek dosyasında proje yok.')); const projects: Project[] = []; for (const q of list.slice(0, 500)) try { projects.push(parseProject(q)); } catch { /* sayılır */ }
+  if (!projects.length) throw new Error(cev('Yedekteki projeler okunamadı.')); return { projects, bad: list.length - projects.length };
 }
 /** Okunanları ayrı projeler olarak ekler; yazılabilenlerin kimliği döner */
-export const addAll = (list: Project[]): string[] => list.flatMap((p) => { const id = newId(); return store(id, { ...p, name: freshName(p.name || 'Adsız') }, false) ? [id] : []; });
+export const addAll = (list: Project[]): string[] => list.flatMap((p) => { const id = newId(); return store(id, { ...p, name: freshName(p.name || cev('Adsız')) }, false) ? [id] : []; });
 
 export function readJson<T extends object>(k: string, d: T): T { try { const v: unknown = JSON.parse(get(k) ?? 'null'); if (Array.isArray(d)) return Array.isArray(v) ? (v as T) : d; return v && typeof v === 'object' ? { ...d, ...v } : d; } catch { return d; } }
 export function writeJson(k: string, v: object) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ayar yalnız bu oturumda geçerli olur */ } }

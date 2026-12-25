@@ -1,7 +1,7 @@
 {
   "name": "acik-dolap",
   "private": true,
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Ücretsiz ve açık kaynak mutfak planlayıcı: dolabını tasarla, CNC dosyasını al.",
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -18,6 +18,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "ornek": "node --experimental-transform-types --disable-warning=ExperimentalWarning scripts/ornek-cikti.ts",
+    "dil": "node --experimental-transform-types --disable-warning=ExperimentalWarning scripts/dil.ts",
     "check": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {

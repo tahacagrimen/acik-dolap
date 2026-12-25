@@ -1,3 +1,4 @@
+import { cev } from '@acik-dolap/dil';
 import { drag, find, hold, holdTeam, take, type Fresh, type Held, type Vec3 } from '@acik-dolap/planner';
 import { picked, useStore } from './store.ts';
 import { view } from './view.ts';
@@ -36,7 +37,7 @@ function step() {
 function end(drop: boolean) {
   const j = job; job = undefined; if (!j) return; clearTimeout(j.wait); cancelAnimationFrame(j.raf); view.now?.lock(false); document.body.classList.remove('tasiyor'); if (!j.on) return; done = performance.now();
   const s = st(), { live, bad, sel } = s; s.set({ live: undefined, bad: undefined, carry: undefined });
-  if (drop && live && !bad) { s.commit(live); return; } if (j.held?.fresh) s.set({ sel: undefined }); if (drop && live && bad) s.say(`Buraya sığmıyor: ${bad}`); if (!find(st().project, sel)) s.set({ sel: undefined });
+  if (drop && live && !bad) { s.commit(live); return; } if (j.held?.fresh) s.set({ sel: undefined }); if (drop && live && bad) s.say(cev('Buraya sığmıyor: {bad}', { bad })); if (!find(st().project, sel)) s.set({ sel: undefined });
 }
 addEventListener('pointermove', (e) => {
   const j = job; if (!j || e.pointerId !== j.id) return; j.last = e; const far = Math.hypot(e.clientX - j.x, e.clientY - j.y);

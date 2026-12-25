@@ -18,7 +18,7 @@ export function Elevation({ cabinet: c, scale, className }: { cabinet: Cabinet; 
       const p = parts.get(i.part)!, b = aabb(i.m, p.size), [x0, x1, y0, y1] = [b.min[0], b.max[0], y(b.max[2]), y(b.min[2])]; L(`M${x0} ${y0}H${x1}V${y1}H${x0}Z`, 'class="on"');
       for (const o of p.ops) if (o.kind === 'cutout') L(`M${x1 - o.at[0] - o.size[0]} ${y1 - o.at[1] - o.size[1]}h${o.size[0]}v${o.size[1]}h${-o.size[0]}Z`, 'class="cam"');
       for (const o of p.face ?? []) if (o.kind === 'pocket') L(`M${pocketPath(o, 0, 20).map(([a, b]) => `${x0 + a} ${y1 - b}`).join('L')}Z`, 'class="ic"'); else L(`M${x0 + o.a[0]} ${Math.min(y1, y1 - o.a[1])}L${x0 + o.b[0]} ${Math.max(y0, y1 - o.b[1])}`, 'class="ic"');
-      const cup = p.ops.find((o) => o.name === 'Menteşe tası'); if (cup?.kind === 'hole') { const left = cup.at[0] > p.size[0] / 2, hx = left ? x0 : x1, ox = left ? x1 : x0; L(`M${ox} ${y0}L${hx} ${(y0 + y1) / 2}L${ox} ${y1}`, 'class="aci"'); }
+      const cup = p.ops.find((o) => o.name === 'Menteşe tası'); if (cup?.kind === 'hole' && Math.min(cup.at[0], p.size[0] - cup.at[0]) > 23) L(`M${x0} ${y1}L${(x0 + x1) / 2} ${y0}L${x1} ${y1}`, 'class="aci"'); else if (cup?.kind === 'hole') { const left = cup.at[0] > p.size[0] / 2, hx = left ? x0 : x1, ox = left ? x1 : x0; L(`M${ox} ${y0}L${hx} ${(y0 + y1) / 2}L${ox} ${y1}`, 'class="aci"'); }
       const h = p.ops.filter((o) => o.name === 'Kulp deliği').flatMap((o) => (o.kind === 'hole' ? [[x1 - o.at[0], y1 - o.at[1]] as const] : [])); if (h.length) L(`M${h[0]!.join(' ')}L${h.at(-1)!.map((v, q) => v + (h.length === 1 && !q ? 1 : 0)).join(' ')}`, 'class="kulp"');
     }
     return `${c.spec.space ? '' : `<path d="M0 0H${W}V${H}H0Z" class="govde"/>`}${out.join('')}`;

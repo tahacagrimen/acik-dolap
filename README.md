@@ -2,6 +2,8 @@
 
 Mutfağını tarayıcıda 3D tasarla, dolapların CNC dosyalarını al. Ücretsiz, açık kaynak, üyelik yok.
 
+**Türkçe** · [English](https://tahacagrimen.github.io/acik-dolap/en/) · [Deutsch](https://tahacagrimen.github.io/acik-dolap/de/) · [Français](https://tahacagrimen.github.io/acik-dolap/fr/) · [Español](https://tahacagrimen.github.io/acik-dolap/es/) · [Italiano](https://tahacagrimen.github.io/acik-dolap/it/)
+
 **Hemen dene: [tahacagrimen.github.io/acik-dolap](https://tahacagrimen.github.io/acik-dolap/)** · [Rehber](https://tahacagrimen.github.io/acik-dolap/rehber/) · [Katalog](https://tahacagrimen.github.io/acik-dolap/katalog/) · [Sık sorulanlar](https://tahacagrimen.github.io/acik-dolap/sss/)
 
 ![Planlayıcı: bütün ekranda 3D mutfak, solda sürüklenen hazır dolaplar, seçili dolabın üstünde araçları ve ölçüleri](docs/img/planlayici.jpg)
@@ -24,6 +26,8 @@ Mutfağını tarayıcıda 3D tasarla, dolapların CNC dosyalarını al. Ücretsi
 12. **Kendi frezene göre G-code:** bilenmiş ya da 8 mm frezenin gerçek çapını yaz, takım yolu ona göre açılır. Deneme köşesinde ölçtüğün yuva genişliğinden çapı kendisi de bulur.
 13. **Atölye paketi:** CNC'n yoksa çizimleri, listeleri ve atölyenin okuyacağı notu tek ZIP olarak gönder. Fiyatların ve oda planın pakete girmez.
 14. **3D kurulum:** her dolabın kurulumu adım adım, hareketli olarak izlenir. Parçanın etiketindeki QR'ı telefonla okut, o dolabın kurulumu açılsın ve elindeki parça işaretlensin.
+15. **Kalkar kapak:** kısa üst dolabın ya da boy dolabının en üstteki kapağı yukarı açılabilir. Menteşe delikleri üst panele taşınır, amortisör kapağın ağırlığıyla satın alma listesine yazılır.
+16. **Altı dil:** arayüz, sayfalar, PDF'ler, listeler ve DXF katman adları Türkçe, İngilizce, Almanca, Fransızca, İspanyolca ve İtalyanca. Parça numaraları her dilde aynıdır.
 
 ![Kapak modeli seçimi: altta çerçeveli lambri, üstte kayıtlı camlı kapaklar; tesisat borusunun önündeki alt dolap sığ kesilir, ön yüzü sırada kalır](docs/img/kapaklar.jpg)
 
@@ -51,7 +55,7 @@ Mutfağını tarayıcıda 3D tasarla, dolapların CNC dosyalarını al. Ücretsi
 | CNC atölyesi için not: levhalar, kesim kuralları, katmanların anlamı | PDF |
 | Mutfağın 3D modeli | GLB |
 
-20 hazır modül: alt, üst, boy ve köşe dolapları; evye ve ankastre fırın dolabı; bulaşık ve çamaşır makinesi, solo ocak, solo buzdolabı ve davlumbaz yerleri; dolgu parçası.
+21 hazır modül: alt, üst, boy ve köşe dolapları; evye ve ankastre fırın dolabı; bulaşık ve çamaşır makinesi, solo ocak, solo buzdolabı ve davlumbaz yerleri; dolgu parçası.
 
 ![Projelerim sayfası: son projenin büyük resmi, altında öbür projeler, arama ve sıralama](docs/img/projeler.jpg)
 
@@ -93,6 +97,7 @@ Site 8080 kapısında açılır. Kendi alan adını paylaşım resimlerine ve si
 | Komut | İş |
 | --- | --- |
 | `npm run check` | Tip denetimi, testler ve derleme |
+| `npm run dil` | Çevirisi eksik, kullanılmayan ya da çeviriye girmemiş metinleri listeler |
 | `npm run ornek` | Örnek mutfağın bütün üretim dosyalarını `ornek-cikti/` klasörüne yazar |
 
 ## Proje yapısı
@@ -100,6 +105,7 @@ Site 8080 kapısında açılır. Kendi alan adını paylaşım resimlerine ve si
 ```
 apps/web/src         React arayüzü: projeler sayfası, 2D plan düzenleyicisi ve 3D sahne
 apps/web/site        Tanıtım, katalog, rehber, SSS ve öbür sayfalar; derlemede HTML'e çevrilir
+packages/dil         Çeviri tabloları, çoğul kuralları, dil adresleri
 packages/engine      Parametrik dolap: ölçü → parçalar, delikler, vidalar
 packages/geometry    Katı model denetimi: çakışma, tornavida erişimi, montaj hareketi
 packages/nesting     Levhaya yerleştirme
@@ -125,6 +131,8 @@ Mimari: [docs/mimari.md](docs/mimari.md) · Kararlar: [docs/kararlar](docs/karar
 - **Kesim süresi** yaklaşıktır; hızlanma ve takım değişimi hesaba katılmaz.
 - **Levha kalınlığı** gövdede 17–18,6 mm olmalı.
 - **Projeler yalnız o tarayıcıda durur.** Tarayıcı verilerini silersen projeler de gider; Projelerim sayfasından ara sıra yedek al.
+- **Çeviriler** terim listesine göre yapıldı, o dillerde çalışan bir marangoz henüz gözden geçirmedi. Yanlış terim görürsen [düzeltmesi kolay](CONTRIBUTING.md#çeviri).
+- **Kalkar kapağın amortisör yeri** dosyada yoktur; markaya göre değişir, ürünün kendi şablonuyla işaretlenir.
 - L biçimli köşe dolabı ve çok kullanıcılı hesap henüz yok.
 
 ## Lisans
@@ -135,4 +143,4 @@ Mimari: [docs/mimari.md](docs/mimari.md) · Kararlar: [docs/kararlar](docs/karar
 
 ### In English
 
-**[Try it online](https://tahacagrimen.github.io/acik-dolap/).** Açık Dolap ("open cabinet") is a free, browser-based kitchen planner that turns a 3D design into CNC-ready files: nested DXF, G-code, cut lists, drawings, numbered assembly guides, GLB and part labels whose QR code opens an animated, step-by-step 3D assembly guide on a phone. Doors can be flat, shaker, line, grooved or glass-ready, and cabinet backs come with openings already cut for water, drain, sockets and gas; bodies get shallower in front of columns and pipes. G-code can be compensated for the measured diameter of your cutters, and a separate package is ready to send to a CNC shop. Draw the room freely (angled walls included), then drag cabinets, doors and windows in the 2D plan or in 3D, one at a time or as a group; a start wizard can fill the room with an I, L or U kitchen, and the site keeps working offline. All cabinets share one screw-only joint, machined from a single face. A projects page keeps every kitchen with a 3D thumbnail, six ready-made kitchens to start from, a 30-day trash and one-file backup. Everything runs client-side, so it can be hosted as static files. The interface is in Turkish. **No part has been cut on a real machine yet**, so test on scrap first.
+**[Try it online](https://tahacagrimen.github.io/acik-dolap/en/).** Açık Dolap ("open cabinet") is a free, browser-based kitchen planner that turns a 3D design into CNC-ready files: nested DXF, G-code, cut lists, drawings, numbered assembly guides, GLB and part labels whose QR code opens an animated, step-by-step 3D assembly guide on a phone. Doors can be flat, shaker, line, grooved or glass-ready, and cabinet backs come with openings already cut for water, drain, sockets and gas; bodies get shallower in front of columns and pipes. G-code can be compensated for the measured diameter of your cutters, and a separate package is ready to send to a CNC shop. Draw the room freely (angled walls included), then drag cabinets, doors and windows in the 2D plan or in 3D, one at a time or as a group; a start wizard can fill the room with an I, L or U kitchen, and the site keeps working offline. All cabinets share one screw-only joint, machined from a single face. A projects page keeps every kitchen with a 3D thumbnail, six ready-made kitchens to start from, a 30-day trash and one-file backup. Everything runs client-side, so it can be hosted as static files. The interface, the website, the PDFs and the lists are available in English, German, French, Spanish, Italian and Turkish; the source code comments and the documentation are in Turkish. Translation fixes are welcome: each text is one line in `packages/dil/sozluk/*.json`. **No part has been cut on a real machine yet**, so test on scrap first.

@@ -25,6 +25,7 @@
 - [x] Su, gider, priz ve gaz için arkalıkta hazır açıklık; kolon ve borunun önünde sığ gövde
 - [ ] Borunun önüne üst dolap: gövdeyi borunun iki yanında duvara değdirme
 - [ ] Alt ve yan panelden geçen boru için açıklık
+- [x] Yukarı açılan (kalkar) kapak
 - [ ] Eğimli tavan
 
 ## Üretim
@@ -44,4 +45,5 @@
 - [x] Projeler sayfası: resimli liste, hazır mutfaklar, çöp kutusu, yedek
 - [x] Tanıtım, katalog, rehber, sık sorulanlar ve gizlilik sayfaları
 - [ ] İsteğe bağlı hesap ve bulut kaydı (`apps/api`)
-- [ ] İngilizce arayüz
+- [x] İngilizce, Almanca, Fransızca, İspanyolca ve İtalyanca: arayüz, sayfalar, PDF ve listeler
+- [ ] Çevirilerin o dilde çalışan marangozlarca gözden geçirilmesi

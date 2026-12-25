@@ -1,5 +1,6 @@
+import { cev } from '@acik-dolap/dil';
 import { copyTeam, evenWidths, find, finishUp, firstFree, itemProblems, labels, moveTeam, newOpening, place, resize, rowOf, sampleProject, seat, settle, turn, turnTeam, uid, wallLength, walls, withCover, type Fresh, type Item, type Project, type Side, type Vec2 } from '@acik-dolap/planner';
-import type { CabinetSpec } from '@acik-dolap/engine';
+import { turnable, type CabinetSpec } from '@acik-dolap/engine';
 import { create } from 'zustand';
 import { dataKey, freshName, lastOpen, load, markOpen, newId, readJson, same, store, tidy, writeJson } from './library.ts';
 import { projectHash, readRoute } from './route.ts';
@@ -65,9 +66,9 @@ function initial(): Start {
   tidy(); const at = readRoute(location.hash), own = lastOpen(), fallback: Start = own ?? { id: newId(), project: sampleProject(), dialog: 'yeni' };
   if (at.kind === 'proje') { const project = load(at.id); if (project) { markOpen(at.id); return { id: at.id, project, ...(at.screen === 'uretim' ? { screen: at.screen } : {}), ...(at.draw ? { draw: [] } : {}) }; } }
   if (at.kind === 'baglanti') {
-    let p: Project | undefined; try { p = fromHash(location.hash); } catch { /* aşağıda söylenir */ } if (!p) return { ...fallback, toast: 'Bağlantı okunamadı. Bağlantının tamamını kopyaladığından emin ol.' };
-    const old = same(p); if (old) { markOpen(old); return { id: old, project: load(old)!, toast: 'Bu tasarım projelerinde zaten vardı, o açıldı.' }; }
-    const id = newId(), project = { ...p, name: freshName(p.name) }; store(id, project); return { id, project, toast: 'Bağlantıdaki tasarım ayrı bir proje olarak açıldı.' };
+    let p: Project | undefined; try { p = fromHash(location.hash); } catch { /* aşağıda söylenir */ } if (!p) return { ...fallback, toast: cev('Bağlantı okunamadı. Bağlantının tamamını kopyaladığından emin ol.') };
+    const old = same(p); if (old) { markOpen(old); return { id: old, project: load(old)!, toast: cev('Bu tasarım projelerinde zaten vardı, o açıldı.') }; }
+    const id = newId(), project = { ...p, name: freshName(p.name) }; store(id, project); return { id, project, toast: cev('Bağlantıdaki tasarım ayrı bir proje olarak açıldı.') };
   }
   return fallback;
 }
@@ -100,47 +101,47 @@ export const useStore = create<State>((set, get) => {
     redo: () => { const { past, project, future } = get(), p = future[0] && { ...future[0], name: project.name }; if (p) { set({ toast: undefined, project: p, past: [...past, project], future: future.slice(1), ...alive(p, get()) }); save(p); } },
     add: (f) => {
       const p = get().project, r = p.room, long = walls(r).sort((a, b) => wallLength(r, b) - wallLength(r, a)), on = /^w:(\d+)$/.exec(get().sel ?? ''), order = on ? [Number(on[1]), ...long] : long;
-      if ('item' in f) { const i = firstFree(p, f.item); if (!i) return get().say(f.item === 'filler' ? 'Dolguyla kapatılacak boşluk yok. Dolgu parçasını istediğin yere sürükleyebilirsin.' : 'Bunun için boş yer kalmadı. Bir dolabı daralt ya da duvarı uzat.'); get().commit({ ...p, items: [...p.items, i] }); return get().set({ sel: i.id }); }
+      if ('item' in f) { const i = firstFree(p, f.item); if (!i) return get().say(f.item === 'filler' ? cev('Dolguyla kapatılacak boşluk yok. Dolgu parçasını istediğin yere sürükleyebilirsin.') : cev('Bunun için boş yer kalmadı. Bir dolabı daralt ya da duvarı uzat.')); get().commit({ ...p, items: [...p.items, i] }); return get().set({ sel: i.id }); }
       if ('door' in f || 'window' in f) {
-        const o = newOpening(f), busy = (w: number) => p.items.filter((i) => i.wall === w).length, list = on ? order : [...order].sort((a, b) => ('door' in f ? busy(a) - busy(b) : 0)); for (const w of list) { const q = seat(r, o, w, on && w === order[0] ? (wallLength(r, w) - o.w) / 2 : 'door' in f ? 100 : (wallLength(r, w) - o.w) / 2); if (q) { get().commit({ ...p, room: { ...r, openings: [...r.openings, q] } }); return get().set({ sel: q.id }); } } return get().say('Hiçbir duvarda bu genişlikte yer yok.');
+        const o = newOpening(f), busy = (w: number) => p.items.filter((i) => i.wall === w).length, list = on ? order : [...order].sort((a, b) => ('door' in f ? busy(a) - busy(b) : 0)); for (const w of list) { const q = seat(r, o, w, on && w === order[0] ? (wallLength(r, w) - o.w) / 2 : 'door' in f ? 100 : (wallLength(r, w) - o.w) / 2); if (q) { get().commit({ ...p, room: { ...r, openings: [...r.openings, q] } }); return get().set({ sel: q.id }); } } return get().say(cev('Hiçbir duvarda bu genişlikte yer yok.'));
       }
       if ('column' in f) { const [x, y] = r.pts[1]!, c = { id: uid('c'), x: Math.round(x - 300), y: Math.round(y - 300), w: 300, d: 300 }; get().commit({ ...p, room: { ...r, columns: [...r.columns, c] } }); return get().set({ sel: c.id }); }
       const u = { id: uid('t'), kind: f.utility, wall: order[0]!, x: Math.round(wallLength(r, order[0]!) / 2), z: f.utility === 'power' ? 1100 : 500 }; get().commit({ ...p, room: { ...r, utilities: [...r.utilities, u] } }); get().set({ sel: u.id });
     },
     updateSpec: (id, f) => { const p = get().project, i = item(id), spec = structuredClone(i.spec); f(spec); if (Math.abs(spec.W - i.spec.W) > 0.05) return get().setW(id, spec.W); get().commit({ ...p, items: p.items.map((k) => (k.id === id ? { ...i, spec } : k)) }); },
     // sağında komşu olan dolap sola doğru büyür; yer yoksa komşular itilir
-    setW: (id, W) => { const p = get().project, i = item(id), near = row(i), right = near.some((k) => Math.abs(k.x - i.x - i.spec.W) < 1) && !near.some((k) => Math.abs(k.x + k.spec.W - i.x) < 1), q = resize(p, i, W, right ? 'right' : 'left', true), n = q.items.find((k) => k.id === id)!; get().commit(q); if (Math.abs(n.spec.W - W) > 1) get().say(`Buraya en çok ${Math.round(n.spec.W)} mm sığıyor.`); },
-    moveItem: (id, x, off) => get().apply(place(get().project, item(id), Math.round(x * 10) / 10, off), 'Burada yer yok.'),
-    nudge: (dx, dy) => { const { project: p, sel } = get(); if (sel) get().apply(moveTeam(p, picked(get()), sel, dx, dy), 'Burada yer yok.'); },
-    even: () => { const q = evenWidths(get().project, picked(get())); if (typeof q === 'string') get().say(q); else { get().commit(q); get().say('Genişlikler eşitlendi; sıranın uçları yerinde.'); } },
+    setW: (id, W) => { const p = get().project, i = item(id), near = row(i), right = near.some((k) => Math.abs(k.x - i.x - i.spec.W) < 1) && !near.some((k) => Math.abs(k.x + k.spec.W - i.x) < 1), q = resize(p, i, W, right ? 'right' : 'left', true), n = q.items.find((k) => k.id === id)!; get().commit(q); if (Math.abs(n.spec.W - W) > 1) get().say(cev('Buraya en çok {W} mm sığıyor.', { W: Math.round(n.spec.W) })); },
+    moveItem: (id, x, off) => get().apply(place(get().project, item(id), Math.round(x * 10) / 10, off), cev('Burada yer yok.')),
+    nudge: (dx, dy) => { const { project: p, sel } = get(); if (sel) get().apply(moveTeam(p, picked(get()), sel, dx, dy), cev('Burada yer yok.')); },
+    even: () => { const q = evenWidths(get().project, picked(get())); if (typeof q === 'string') get().say(q); else { get().commit(q); get().say(cev('Genişlikler eşitlendi; sıranın uçları yerinde.')); } },
     replace: (i, fail) => { const p = get().project; get().apply(i && { ...p, items: p.items.map((k) => (k.id === i.id ? i : k)) }, fail); },
-    cover: (id, side, on) => { const p = get().project; get().replace(withCover(p, item(id), side, on), 'Panel için yer yok. Yanındaki dolabı 18 mm kaydır ya da daralt.'); },
+    cover: (id, side, on) => { const p = get().project; get().replace(withCover(p, item(id), side, on), cev('Panel için yer yok. Yanındaki dolabı 18 mm kaydır ya da daralt.')); },
     spin: () => {
       const { project: p, sel } = get(), q = find(p, sel); if (!q) return;
       if (q.kind === 'opening') return get().edit((k) => { const o = k.room.openings.find((v) => v.id === q.v.id)!; if (o.kind === 'door') o.hinge = o.hinge === 'right' ? 'left' : 'right'; });
       if (q.kind !== 'item') return; const i = q.v, all = picked(get());
       if (all.length > 1) {
-        if (i.off !== undefined) return get().apply(turnTeam(p, all, i.id, 90), 'Döndürünce sığmıyor. Önce biraz açığa çek.'); const to = i.spec.zones.find((z) => z.kind === 'door' && (z.doors ?? 1) === 1)?.hinge === 'right' ? 'left' : 'right';
-        return get().edit((k) => { for (const v of k.items) if (all.includes(v.id) && !v.spec.blind) for (const z of v.spec.zones) if (z.kind === 'door' && (z.doors ?? 1) === 1) z.hinge = to; });
+        if (i.off !== undefined) return get().apply(turnTeam(p, all, i.id, 90), cev('Döndürünce sığmıyor. Önce biraz açığa çek.')); const to = i.spec.zones.find(turnable)?.hinge === 'right' ? 'left' : 'right';
+        return get().edit((k) => { for (const v of k.items) if (all.includes(v.id) && !v.spec.blind) for (const z of v.spec.zones) if (turnable(z)) z.hinge = to; });
       }
-      if (i.off !== undefined) { const n = turn(p.room, i, 90); return itemProblems(p, n).length ? get().say('Döndürünce sığmıyor. Önce biraz açığa çek.') : get().replace(n, ''); }
-      if (i.spec.zones.some((z) => z.kind === 'door' && (z.doors ?? 1) === 1) && !i.spec.blind) get().updateSpec(i.id, (s) => { for (const z of s.zones) if (z.kind === 'door') z.hinge = z.hinge === 'right' ? 'left' : 'right'; });
+      if (i.off !== undefined) { const n = turn(p.room, i, 90); return itemProblems(p, n).length ? get().say(cev('Döndürünce sığmıyor. Önce biraz açığa çek.')) : get().replace(n, ''); }
+      if (i.spec.zones.some(turnable) && !i.spec.blind) get().updateSpec(i.id, (s) => { for (const z of s.zones) if (turnable(z)) z.hinge = z.hinge === 'right' ? 'left' : 'right'; });
     },
     light: (id) => {
       const p = get().project, i = item(id), all = row(i).filter((k) => Math.abs(k.z - i.z) < 1 && k.spec.space !== 'hood'), at = all.findIndex((k) => k.id === id); let a = at, b = at; while (a > 0 && all[a]!.x - all[a - 1]!.x - all[a - 1]!.spec.W < 80) a--; while (b < all.length - 1 && all[b + 1]!.x - all[b]!.x - all[b]!.spec.W < 80) b++;
-      const ids = new Set(all.slice(a, b + 1).filter((k) => !k.spec.space).map((k) => k.id)), on = !i.spec.light; get().commit({ ...p, items: p.items.map((k) => (ids.has(k.id) ? { ...k, spec: { ...k.spec, light: on } } : k)) }); if (on) get().say(`${ids.size > 1 ? `Yan yana ${ids.size} dolabın` : 'Dolabın'} altına LED çıtası eklendi.`);
+      const ids = new Set(all.slice(a, b + 1).filter((k) => !k.spec.space).map((k) => k.id)), on = !i.spec.light; get().commit({ ...p, items: p.items.map((k) => (ids.has(k.id) ? { ...k, spec: { ...k.spec, light: on } } : k)) }); if (on) get().say(ids.size > 1 ? cev('Yan yana {n} dolabın altına LED çıtası eklendi.', { n: ids.size }) : cev('Dolabın altına LED çıtası eklendi.'));
     },
-    complete: () => { const p = get().project, q = finishUp(p), n = q.items.length - p.items.length, c = q.items.filter((i) => JSON.stringify(i.spec.covers) !== JSON.stringify(p.items.find((k) => k.id === i.id)?.spec.covers) && i.spec.covers).length; get().commit(q); get().say(n || c ? `${[n && `${n} dolgu parçası`, c && `${c} dolaba görünen panel`].filter(Boolean).join(' ve ')} eklendi.` : 'Tamamlanacak yer bulunamadı. Yer açmak için dolapları biraz kaydır.'); },
+    complete: () => { const p = get().project, q = finishUp(p), n = q.items.length - p.items.length, c = q.items.filter((i) => JSON.stringify(i.spec.covers) !== JSON.stringify(p.items.find((k) => k.id === i.id)?.spec.covers) && i.spec.covers).length; get().commit(q); get().say(n || c ? cev('{a} eklendi.', { a: [n && cev('{n} dolgu parçası', { n }), c && cev('{n} dolaba görünen panel', { n: c })].filter(Boolean).join(cev(' ve ')) }) : cev('Tamamlanacak yer bulunamadı. Yer açmak için dolapları biraz kaydır.')); },
     duplicate: () => {
       const { project: p, sel } = get(), q = find(p, sel), all = picked(get()); if (!q) return;
-      if (q.kind === 'item' && all.length > 1) { const c = copyTeam(p, all, q.v.id); if (!c) return get().say('Kopya için yeterli yer yok.'); get().commit(c.p); get().choose(c.ids); if (c.ids.length < all.length) get().say(`Yalnız aynı duvardaki ${c.ids.length} dolap kopyalandı.`); return; }
-      if (q.kind === 'item') { const s = settle(p, { ...structuredClone(q.v), id: uid() }, q.v.x + q.v.spec.W, { reach: 400 }), n = s.p.items.at(-1)!; if (s.bad) return get().say('Yanında kopya için yer yok.'); get().commit(s.p); return get().set({ sel: n.id }); }
-      if (q.kind === 'opening') { const o = seat(p.room, { ...q.v, id: uid(q.v.kind === 'door' ? 'k' : 'p') }, q.v.wall, q.v.x + q.v.w + 100); if (!o) return get().say('Bu duvarda kopya için yer yok.'); get().edit((k) => k.room.openings.push(o)); return get().set({ sel: o.id }); }
+      if (q.kind === 'item' && all.length > 1) { const c = copyTeam(p, all, q.v.id); if (!c) return get().say(cev('Kopya için yeterli yer yok.')); get().commit(c.p); get().choose(c.ids); if (c.ids.length < all.length) get().say(cev('Yalnız aynı duvardaki {n} dolap kopyalandı.', { n: c.ids.length })); return; }
+      if (q.kind === 'item') { const s = settle(p, { ...structuredClone(q.v), id: uid() }, q.v.x + q.v.spec.W, { reach: 400 }), n = s.p.items.at(-1)!; if (s.bad) return get().say(cev('Yanında kopya için yer yok.')); get().commit(s.p); return get().set({ sel: n.id }); }
+      if (q.kind === 'opening') { const o = seat(p.room, { ...q.v, id: uid(q.v.kind === 'door' ? 'k' : 'p') }, q.v.wall, q.v.x + q.v.w + 100); if (!o) return get().say(cev('Bu duvarda kopya için yer yok.')); get().edit((k) => k.room.openings.push(o)); return get().set({ sel: o.id }); }
       if (q.kind === 'column') { const c = { ...q.v, id: uid('c'), x: q.v.x - q.v.w - 300 }; get().edit((k) => k.room.columns.push(c)); get().set({ sel: c.id }); }
     },
     remove: () => {
-      const { project: p, sel } = get(), q = find(p, sel); if (!q || q.kind === 'wall' || q.kind === 'corner') return; const all = picked(get()), id = q.v.id, not = <T extends { id: string }>(a: T[]) => a.filter((k) => !all.includes(k.id)), name = all.length > 1 ? `${all.length} dolap` : q.kind === 'item' ? labels(p).get(id) : q.kind === 'opening' ? (q.v.kind === 'door' ? 'Kapı' : 'Pencere') : q.kind === 'column' ? 'Kolon' : 'Tesisat noktası';
-      get().commit({ ...p, items: not(p.items), room: { ...p.room, openings: not(p.room.openings), columns: not(p.room.columns), utilities: not(p.room.utilities) } }); set({ sel: undefined, also: [], multi: false, inspect: undefined }); get().say(`${name} silindi. Geri al düğmesiyle dönebilirsin.`);
+      const { project: p, sel } = get(), q = find(p, sel); if (!q || q.kind === 'wall' || q.kind === 'corner') return; const all = picked(get()), id = q.v.id, not = <T extends { id: string }>(a: T[]) => a.filter((k) => !all.includes(k.id)), name = all.length > 1 ? cev('{n} dolap', { n: all.length }) : q.kind === 'item' ? labels(p).get(id) : q.kind === 'opening' ? (q.v.kind === 'door' ? cev('Kapı') : cev('Pencere')) : q.kind === 'column' ? cev('Kolon') : cev('Tesisat noktası');
+      get().commit({ ...p, items: not(p.items), room: { ...p.room, openings: not(p.room.openings), columns: not(p.room.columns), utilities: not(p.room.utilities) } }); set({ sel: undefined, also: [], multi: false, inspect: undefined }); get().say(cev('{name} silindi. Geri al düğmesiyle dönebilirsin.', { name }));
     },
     begin: (p, old) => {
       const id = old ?? newId(), project = old ? p : { ...p, name: freshName(p.name) }; set({ id, project, past: [], future: [], sel: undefined, also: [], multi: false, inspect: undefined, ...rest, screen: 'tasarim', dialog: undefined });

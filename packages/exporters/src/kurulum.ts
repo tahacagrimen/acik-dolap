@@ -1,3 +1,4 @@
+import { cev } from '@acik-dolap/dil';
 import { CUP_SCREWS, moduleDef, type Cabinet, type CabinetSpec } from '@acik-dolap/engine';
 import { DEFAULT_STYLE, cabinetOf, emptyProject, parseProject, type Item, type Style } from '@acik-dolap/planner';
 import { deflateSync, inflateSync, strFromU8, strToU8 } from 'fflate';
@@ -30,9 +31,9 @@ export function readGuide(hash: string): GuideCard | undefined {
 }
 /** Gövdesi olmayan parçaların kısa anlatımı: etiketin baş harfine göre */
 export const PIECE_NOTES: Record<'LED' | 'BZ' | 'K' | 'C', [title: string, text: string]> = {
-  LED: ['LED çıtası', 'Köşebentleri çıtanın (LED) arkasındaki deliklere vidala. Çıtayı dolabın altına, gövdenin ön hizasına tut. Köşebentlerin öteki kolunu alttan, alt paneldeki küçük deliklere vidala; vida 15 mm’yi geçmesin. LED profilini çıtanın hemen arkasına yapıştır. Trafoyu ve şebeke bağlantısını elektrikçiye yaptır.'],
-  BZ: ['Baza', 'Bazaları (BZ) en son, ayaklara klipsle; zemine 3 mm boşluk kalır.'],
-  K: ['Dolgu parçası', 'K harfli parçalar duvarla dolap arasını kapatır. Duvar eğriyse boşluğu üstten ve alttan ölç, parçayı duvara bakan kenarından ona göre kes. Köşebentle içeriden yanındaki dolaba bağla.'],
-  C: ['Cihaz kapağı', 'Bu parçanın gövdesi yoktur. Kapağı makinenin kendi montaj şablonuyla bağla.'],
+  LED: [cev('LED çıtası'), cev('Köşebentleri çıtanın (LED) arkasındaki deliklere vidala. Çıtayı dolabın altına, gövdenin ön hizasına tut. Köşebentlerin öteki kolunu alttan, alt paneldeki küçük deliklere vidala; vida 15 mm’yi geçmesin. LED profilini çıtanın hemen arkasına yapıştır. Trafoyu ve şebeke bağlantısını elektrikçiye yaptır.')],
+  BZ: [cev('Baza'), cev('Bazaları (BZ) en son, ayaklara klipsle; zemine 3 mm boşluk kalır.')],
+  K: [cev('Dolgu parçası'), cev('K harfli parçalar duvarla dolap arasını kapatır. Duvar eğriyse boşluğu üstten ve alttan ölç, parçayı duvara bakan kenarından ona göre kes. Köşebentle içeriden yanındaki dolaba bağla.')],
+  C: [cev('Cihaz kapağı'), cev('Bu parçanın gövdesi yoktur. Kapağı makinenin kendi montaj şablonuyla bağla.')],
 };
 export const pieceNote = (label: string) => PIECE_NOTES[label.startsWith('LED') ? 'LED' : label.startsWith('BZ') ? 'BZ' : label.startsWith('K') ? 'K' : 'C'];

@@ -16,7 +16,7 @@ const D = {
 export type IconName = keyof typeof D;
 export const Icon = ({ n }: { n: IconName }) => <svg className="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d={D[n]} /></svg>;
 export function Tool({ n, label, on, onClick, text, danger, disabled }: { n: IconName; label: string; on?: boolean; onClick: () => void; text?: string; danger?: boolean; disabled?: boolean }) {
-  return <button type="button" className={`arac ${danger ? 'tehlike' : ''}`} aria-label={label} title={label} {...(on === undefined ? {} : { 'aria-pressed': on })} disabled={disabled} onClick={onClick}><Icon n={n} />{text && <span>{text}</span>}</button>;
+  return <button type="button" className={`arac ${danger ? 'tehlike' : ''}`} data-n={n} aria-label={label} title={label} {...(on === undefined ? {} : { 'aria-pressed': on })} disabled={disabled} onClick={onClick}><Icon n={n} />{text && <span>{text}</span>}</button>;
 }
 export const FormIcon = ({ f }: { f: RoomForm }) => { const p = roomForm(f, 4600, 3800); return <svg className="bicim" viewBox="-300 -300 5200 4400" aria-hidden="true"><path d={`M${p.map(([x, y]) => `${x} ${3800 - y}`).join('L')}Z`} /></svg>; };
 export const Mark = () => <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 5v21h18" fill="none" stroke="currentColor" strokeWidth="5" /><path d="M14 20 23 9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg>;

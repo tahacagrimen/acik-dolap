@@ -1,3 +1,4 @@
+import { cev } from '@acik-dolap/dil';
 import { OrbitControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { aabb, axis, guideSteps, layPose, legBoxes, screwAxis, type GuideStep, type Vec3 } from '@acik-dolap/engine';
@@ -67,13 +68,13 @@ export function Guide({ d, geo, code = '' }: { d: Shown; geo: PartGeo; code?: st
     <div className="kurulum">
       <div className="sahne"><Canvas dpr={[1, 2]} frameloop="demand" gl={{ toneMapping: NeutralToneMapping }} camera={{ fov: 32, near: 0.02, far: 60 }}><color attach="background" args={['#e7eaee']} /><Lights /><OrbitControls makeDefault enableDamping={false} minDistance={0.15} maxDistance={14} /><Walk r={Math.hypot(d.cabinet.spec.W, d.cabinet.spec.D, d.cabinet.spec.H) / 1700} /><Stage d={d} steps={steps} n={n} run={run} geo={geo} hit={code} tags={tags} layer={layer} /></Canvas><div className="numaralar" ref={layer} aria-hidden="true">{tags.map((t) => <b key={t.id} className={t.code === code ? 'bu' : ''}>{d.label}-{t.code}</b>)}</div></div>
       <div className="anlatim">
-        {at >= 0 && <button className={`bu-parca ${n === at ? 'burada' : ''}`} onClick={() => go(at)}><b>{d.label}-{code}</b> {n === at ? 'bu adımda takılıyor' : `${at + 1}. adımda takılıyor`}</button>}
+        {at >= 0 && <button className={`bu-parca ${n === at ? 'burada' : ''}`} onClick={() => go(at)}><b>{d.label}-{code}</b> {n === at ? cev('bu adımda takılıyor') : cev('{a}. adımda takılıyor', { a: at + 1 })}</button>}
         <ol ref={list}>{steps.map((s, i) => (
           <li key={i} {...(i === n ? { 'aria-current': 'step' as const } : {})}>{s.section !== steps[i - 1]?.section && <h3>{s.section}</h3>}
             <button onClick={() => (i === n ? setRun(run + 1) : go(i))}><i>{i + 1}</i>{s.title}</button>{i === n && <div className="adim" aria-live="polite"><small>{s.section}</small><p>{s.text}</p>
-              {i === 0 && <details><summary>Gerekenler</summary><ul><li>Yıldız tornavida, ucu en az 90 mm</li>{c.hardware.map((h) => <li key={h.key + h.name}>{h.qty} {h.unit === 'adet' ? '' : `${h.unit} `}{h.name}</li>)}</ul></details>}</div>}</li>))}</ol>
-        <progress value={n + 1} max={steps.length} aria-label={`${steps.length} adımdan ${n + 1}. adım`} />
-        <nav><button disabled={!n} onClick={() => go(n - 1)}>Geri</button><button className="yalin kare" aria-label="Adımı yeniden oynat" title="Adımı yeniden oynat" onClick={() => setRun(run + 1)}><Icon n="dondur" /></button><button className="birincil" disabled={n === steps.length - 1} onClick={() => go(n + 1)}>{n === steps.length - 1 ? 'Kurulum bitti' : 'İleri'}</button></nav>
+              {i === 0 && <details><summary>{cev('Gerekenler')}</summary><ul><li>{cev('Yıldız tornavida, ucu en az 90 mm')}</li>{c.hardware.map((h) => <li key={h.key + h.name}>{h.qty} {h.unit === 'adet' ? '' : `${cev(h.unit, { n: h.qty })} `}{h.name}</li>)}</ul></details>}</div>}</li>))}</ol>
+        <progress value={n + 1} max={steps.length} aria-label={cev('{n} adımdan {a}. adım', { n: steps.length, a: n + 1 })} />
+        <nav><button disabled={!n} onClick={() => go(n - 1)}>{cev('Geri')}</button><button className="yalin kare" aria-label={cev('Adımı yeniden oynat')} title={cev('Adımı yeniden oynat')} onClick={() => setRun(run + 1)}><Icon n="dondur" /></button><button className="birincil" disabled={n === steps.length - 1} onClick={() => go(n + 1)}>{n === steps.length - 1 ? cev('Kurulum bitti') : cev('İleri')}</button></nav>
       </div>
     </div>
   );

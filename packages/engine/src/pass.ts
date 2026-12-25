@@ -1,3 +1,4 @@
+import { cev } from '@acik-dolap/dil';
 import { JOINT } from './joint.ts';
 import type { BackWindow, CabinetSpec, Pass, PassKind } from './types.ts';
 
@@ -6,8 +7,8 @@ import type { BackWindow, CabinetSpec, Pass, PassKind } from './types.ts';
  * size: açıklığın alışılmış ölçüsü; need: merkezin çevresinde boş kalması gereken yarı ölçü; out: vana, dirsek ya da fişin duvardan çıkabileceği yer
  */
 export const PASS: Record<PassKind, { name: string; size: [number, number]; need: number; out: number }> = {
-  water: { name: 'Su', size: [250, 120], need: 40, out: 110 }, drain: { name: 'Gider', size: [130, 130], need: 40, out: 120 },
-  power: { name: 'Priz', size: [110, 110], need: 45, out: 70 }, gas: { name: 'Gaz', size: [130, 130], need: 40, out: 110 },
+  water: { name: cev('Su'), size: [250, 120], need: 40, out: 110 }, drain: { name: cev('Gider'), size: [130, 130], need: 40, out: 120 },
+  power: { name: cev('Priz'), size: [110, 110], need: 45, out: 70 }, gas: { name: cev('Gaz'), size: [130, 130], need: 40, out: 110 },
 };
 /** Açıklığın arkalık kenarından en az uzaklığı: vida kanalları bu şerittedir */
 export const PASS_EDGE = 60;

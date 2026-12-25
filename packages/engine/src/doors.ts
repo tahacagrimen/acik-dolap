@@ -1,3 +1,4 @@
+import { cev, sayi } from '@acik-dolap/dil';
 import { HANDLE, HINGE } from './hardware.ts';
 import type { DoorModel, FaceOp, LineOp, Notice, Op, Part, PocketOp, Vec2 } from './types.ts';
 
@@ -7,9 +8,9 @@ import type { DoorModel, FaceOp, LineOp, Notice, Op, Part, PocketOp, Vec2 } from
  * desen kapak çevrildikten sonra ayrı bir programla işlenir. Bütün desenler eldeki Ø10 ve Ø4 parmak frezeyle açılır.
  * Menteşe tası ve çekmece önünün vidası 18 mm kapakta dışta 5 mm bırakır: desen ya bunların üstüne hiç gelmez ya da kapak yeterince kalındır.
  */
-export const DOOR_NAMES: Record<DoorModel, string> = { flat: 'Düz', line: 'Çizgili', shaker: 'Çerçeveli', slim: 'İnce çerçeveli', step: 'Kademeli', arch: 'Kemerli', lambri: 'Lambri', narrow: 'Dar lambri', flute: 'Çıtalı', cottage: 'Çerçeveli lambri', glass: 'Camlı', grid: 'Kayıtlı cam' };
+export const DOOR_NAMES: Record<DoorModel, string> = { flat: cev('Düz'), line: cev('Çizgili'), shaker: cev('Çerçeveli'), slim: cev('İnce çerçeveli'), step: cev('Kademeli'), arch: cev('Kemerli'), lambri: cev('Lambri'), narrow: cev('Dar lambri'), flute: cev('Çıtalı'), cottage: cev('Çerçeveli lambri'), glass: cev('Camlı'), grid: cev('Kayıtlı cam') };
 /** Seçim ekranındaki kümeler */
-export const DOOR_GROUPS: readonly { name: string; models: readonly DoorModel[] }[] = [{ name: 'Sade', models: ['flat', 'line'] }, { name: 'Çerçeveli', models: ['shaker', 'slim', 'step', 'arch'] }, { name: 'Oluklu', models: ['lambri', 'narrow', 'flute', 'cottage'] }, { name: 'Camlı', models: ['glass', 'grid'] }];
+export const DOOR_GROUPS: readonly { name: string; models: readonly DoorModel[] }[] = [{ name: cev('Sade'), models: ['flat', 'line'] }, { name: cev('Çerçeveli'), models: ['shaker', 'slim', 'step', 'arch'] }, { name: cev('Oluklu'), models: ['lambri', 'narrow', 'flute', 'cottage'] }, { name: cev('Camlı'), models: ['glass', 'grid'] }];
 /**
  * frame: çerçevenin genişliği, camlı kapakla aynı. 70 mm'de çekmece önünün vidaları çerçevenin altında kalır.
  * pocket: göbeğin derinliği; line: Ø4 oluğun derinliği; slat ve narrow: en dar lambri; mid: bundan uzun kapağa orta kayıt girer
@@ -97,28 +98,28 @@ export function drawerFix(m: DoorModel | undefined, tFront: number): { stile: bo
   return room >= 13 ? { stile: false, entry: 13 } : m === 'slim' || m === 'flute' ? { stile: false, entry: Math.max(9, room) } : { stile: true, entry: 13 };
 }
 
-const mm = (v: number) => String(Math.round(v * 10) / 10).replace('.', ',');
+const mm = (v: number) => sayi(v);
 /** Cihazın kendi vidalarıyla bağlanan desenli kapakta ince kalan yer */
-export function deviceNote(m: DoorModel | undefined, tFront: number): Notice[] { if (!isPattern(m)) return []; const left = tFront - faceDepth(m); return [{ level: 'warn', code: 'device-door', text: `Desenli cihaz kapağının en ince yeri ${mm(left)} mm’dir. Cihazın bağlantı vidası kapağa ${Math.floor(left - 2)} mm’den fazla girmemeli.` }]; }
+export function deviceNote(m: DoorModel | undefined, tFront: number): Notice[] { if (!isPattern(m)) return []; const left = tFront - faceDepth(m); return [{ level: 'warn', code: 'device-door', text: cev('Desenli cihaz kapağının en ince yeri {left} mm’dir. Cihazın bağlantı vidası kapağa {a} mm’den fazla girmemeli.', { left: mm(left), a: Math.floor(left - 2) }) }]; }
 /** Dış yüzdeki işlemin altında, iç yüzden açılan kör deliğe az malzeme kalan yerler. Vida ucu pilotu 2 mm geçer. */
 export function thinSpots(p: Pick<Part, 'size' | 'ops' | 'face'>, min = SKIN): string[] {
   const bad: string[] = [], [w, , t] = p.size;
   for (const f of p.face ?? []) for (const o of p.ops) {
     if (o.kind !== 'hole' || o.through) continue; const x = w - o.at[0], y = o.at[1], tip = o.name === 'Ön panel pilotu' ? 2 : 0;
     const [x0, y0, x1, y1] = f.kind === 'pocket' ? [f.at[0], f.at[1], f.at[0] + f.size[0], f.at[1] + f.size[1]] : [Math.min(f.a[0], f.b[0]) - f.tool / 2, Math.min(f.a[1], f.b[1]) - f.tool / 2, Math.max(f.a[0], f.b[0]) + f.tool / 2, Math.max(f.a[1], f.b[1]) + f.tool / 2];
-    if (Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1)) < o.d / 2 + 2 - 1e-6 && t - o.depth - tip - f.depth < min - 1e-6) bad.push(`${f.name} ile ${o.name}`);
+    if (Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1)) < o.d / 2 + 2 - 1e-6 && t - o.depth - tip - f.depth < min - 1e-6) bad.push(cev('{a} ile {b}', { a: cev(f.name), b: cev(o.name) }));
   }
   return [...new Set(bad)];
 }
 
-/** drawer: çekmece önü; stile: çekmece önünde en dar yan çerçeve; top: üst ya da boy dolabının en üstteki kapağı, kemer yalnız burada; mid: orta kaydın yüksekliği */
-export interface FaceInput { drawer?: boolean; stile?: number; top?: boolean; mid?: number }
+/** drawer: çekmece önü; lift: kalkar kapak, menteşe tasları üst kaydın arkasında; stile: çekmece önünde en dar yan çerçeve; top: üst ya da boy dolabının en üstteki kapağı, kemer yalnız burada; mid: orta kaydın yüksekliği */
+export interface FaceInput { drawer?: boolean; stile?: number; lift?: boolean; top?: boolean; mid?: number }
 /** Çerçevenin içindeki göbekler: çekmecede alçak öne yarım kayıt, uzun kapağa orta kayıt */
 export function panelsOf(m: DoorModel, w: number, h: number, tFront: number, q: FaceInput = {}): { at: Vec2; size: Vec2 }[] {
   const F = m === 'slim' ? slimFrame(tFront) : PATTERN.frame, S = q.drawer ? Math.max(F, q.stile ?? 0) : F, iw = w - 2 * S; if (iw < 50) return [];
   if (q.drawer) { const R = h - 2 * F >= 90 ? F : F / 2, ih = h - 2 * R; return ih < 60 ? [] : [{ at: [S, R], size: [iw, ih] }]; }
   if (h - 2 * F < 60) return [];
-  if (h <= PATTERN.mid) return [{ at: [F, F], size: [iw, h - 2 * F] }];
+  const T = q.lift && F === SLIM.wide ? 52 : F; if (h <= PATTERN.mid) return [{ at: [F, F], size: [iw, h - F - T] }];
   const c = q.mid !== undefined && q.mid > h * 0.25 && q.mid < h * 0.75 ? q.mid : h / 2;
   return [{ at: [F, F], size: [iw, c - 1.5 * F] }, { at: [F, c + F / 2], size: [iw, h - c - 1.5 * F] }];
 }

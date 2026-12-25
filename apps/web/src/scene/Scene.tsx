@@ -1,3 +1,4 @@
+import { cev } from '@acik-dolap/dil';
 import { CameraControls, Line } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { at, bounds, line, wallLength, type Vec3, type Wall } from '@acik-dolap/planner';
@@ -60,5 +61,5 @@ function Content({ onReady }: { onReady: () => void }) {
 }
 export function Scene({ shown }: { shown: boolean }) {
   const set = useStore((s) => s.set), from = useRef<[number, number]>([0, 0]), [ready, setReady] = useState(false);
-  return <div className="tuval" style={shown ? {} : { visibility: 'hidden' }}><Canvas shadows="percentage" frameloop={shown ? 'demand' : 'never'} dpr={[1, 2]} camera={{ fov: 38, near: 0.05, far: 80, position: [0, 3, 6] }} gl={{ toneMapping: NeutralToneMapping, toneMappingExposure: 1 }} aria-label="Mutfağın 3 boyutlu görünümü" onPointerDownCapture={(e) => { from.current = [e.clientX, e.clientY]; }} onPointerMissed={(e) => { if (Math.hypot(e.clientX - from.current[0], e.clientY - from.current[1]) < 5 && !justDragged() && !onObject() && !adds(e)) set({ sel: undefined }); }}>{shown && <Content onReady={() => setReady(true)} />}</Canvas>{!ready && <p className="bekle orta2">3D sahne hazırlanıyor…</p>}</div>;
+  return <div className="tuval" style={shown ? {} : { visibility: 'hidden' }}><Canvas shadows="percentage" frameloop={shown ? 'demand' : 'never'} dpr={[1, 2]} camera={{ fov: 38, near: 0.05, far: 80, position: [0, 3, 6] }} gl={{ toneMapping: NeutralToneMapping, toneMappingExposure: 1 }} aria-label={cev('Mutfağın 3 boyutlu görünümü')} onPointerDownCapture={(e) => { from.current = [e.clientX, e.clientY]; }} onPointerMissed={(e) => { if (Math.hypot(e.clientX - from.current[0], e.clientY - from.current[1]) < 5 && !justDragged() && !onObject() && !adds(e)) set({ sel: undefined }); }}>{shown && <Content onReady={() => setReady(true)} />}</Canvas>{!ready && <p className="bekle orta2">{cev('3D sahne hazırlanıyor…')}</p>}</div>;
 }

@@ -1,3 +1,4 @@
+import { cev } from '@acik-dolap/dil';
 import { pocketPath, type CutPart, type LineOp, type PocketOp, type Vec2 } from '@acik-dolap/engine';
 import { toSheet, type Placement } from '@acik-dolap/nesting';
 import { shapeOf, type Production, type Shape, type StockPlan } from '@acik-dolap/planner';
@@ -17,7 +18,7 @@ const f = (v: number) => (Math.round(v * 1000) / 1000 + 0).toString();
 const same = (a: number, b: number) => Math.abs(a - b) < 0.01;
 
 /** Elde kalan parçanın dosya adına ölçüsü yazılır: tezgâha yanlış levha bağlanmasın. */
-export const ownTag = (s: StockPlan, i: number) => { const z = s.result.sizes[i]!; return z.own === undefined ? '' : `-elde-kalan-${Math.round(z.w)}x${Math.round(z.h)}`; };
+export const ownTag = (s: StockPlan, i: number) => { const z = s.result.sizes[i]!; return z.own === undefined ? '' : `-${cev('elde-kalan')}-${Math.round(z.w)}x${Math.round(z.h)}`; };
 /** Z0 = levhanın üst yüzü, X0 Y0 = levhanın sol alt köşesi. */
 class Path {
   out: string[] = []; private x = NaN; private y = NaN; z = NaN;
@@ -111,13 +112,15 @@ function archPocket(p: Path, o: PocketOp) {
   }
   p.up();
 }
+/** Program içinde açıklama satırı: yalnız ASCII, ayraçlar satırın kendisidir */
+const note = (key: string, v?: Parameters<typeof cev>[1]) => `(${ascii(cev(key, v)).replace(/[()]/g, '')})`;
 /** Desenli kapağın ikinci yüzü: kapak başına bir program. X0 Y0 kapağın sol alt köşesi, Z0 kapağın dış yüzü. */
 export function faceGcode(r: Production, s: Shape, o: CamOptions = DEFAULT_CAM): { name: string; text: string }[] {
   const face = s.part.face ?? []; if (!face.length) return []; const p4 = new Path(o.t4, o, o.dia4), p10 = new Path(o.t10, o, o.dia10), lines = face.flatMap((f) => (f.kind === 'line' ? [f] : []));
   while (lines.length) { const q = nearest(p4, lines.map((l) => ({ ends: [l.a, l.b], l }))).l; lines.splice(lines.indexOf(q), 1); lineOp(q.tool > 6 ? p10 : p4, q.a, q.b, q.depth, q.tool); }
   for (const f of face) if (f.kind === 'pocket') pocket(p10, f);
-  const both = face.some((q) => q.kind === 'pocket') && face.some((q) => q.kind === 'line'), [w, h, t] = s.part.size, head = (n: string) => [`(${ascii(`${r.project.name} - ${s.code} ${s.part.name}, dis yuz deseni`).replace(/[()]/g, '')})`, `(${ascii(n)})`, `(Kapak ${f(w)}x${f(h)}x${f(t)} mm, ${s.pieces.length} adet. DIS YUZ YUKARI, tas yuvalari altta)`, '(Sifir: kapagin sol alt kosesi, Z0 kapagin ust yuzu)', 'G21', 'G90', 'G17', 'G94', ...(o.dialect === 'mach3' ? ['G40 G49 G80'] : [])];
-  return ([[o.t10, p10], [o.t4, p4]] as const).filter(([, p]) => p.out.some((l) => l.startsWith('G1'))).map(([c, p]) => { p.up(); const name = `${f(p.d)} mm parmak freze`; return { name: `d${f(p.d)}`, text: [...head(name), ...(p === p4 && both ? [`(Once ${f(p10.d)} mm programini calistir: bu oluklar gobegin icinde baslar)`] : []), ...(o.dialect === 'mach3' ? ['M5', `T${c.no} M6 (${ascii(name)})`, `G43 H${c.no}`] : []), `M3 S${c.rpm}`, 'G4 P3', `G0 Z${f(o.safe)}`, ...p.out, 'M5', 'G0 X0 Y0', 'M30', ''].join('\n') }; });
+  const both = face.some((q) => q.kind === 'pocket') && face.some((q) => q.kind === 'line'), [w, h, t] = s.part.size, head = (n: string) => [`(${ascii(`${r.project.name} - ${s.code} ${s.part.name}, ${cev('dış yüz deseni')}`).replace(/[()]/g, '')})`, `(${ascii(n)})`, note('Kapak {w}×{h}×{t} mm, {n} adet. DIŞ YÜZ YUKARI, tas yuvaları altta', { w: f(w), h: f(h), t: f(t), n: s.pieces.length }), note('Sıfır: kapağın sol alt köşesi, Z0 kapağın üst yüzü'), 'G21', 'G90', 'G17', 'G94', ...(o.dialect === 'mach3' ? ['G40 G49 G80'] : [])];
+  return ([[o.t10, p10], [o.t4, p4]] as const).filter(([, p]) => p.out.some((l) => l.startsWith('G1'))).map(([c, p]) => { p.up(); const name = cev('{d} mm parmak freze', { d: f(p.d) }); return { name: `d${f(p.d)}`, text: [...head(name), ...(p === p4 && both ? [note('Önce {d} mm programını çalıştır: bu oluklar göbeğin içinde başlar', { d: f(p10.d) })] : []), ...(o.dialect === 'mach3' ? ['M5', `T${c.no} M6 (${ascii(name)})`, `G43 H${c.no}`] : []), `M3 S${c.rpm}`, 'G4 P3', `G0 Z${f(o.safe)}`, ...p.out, 'M5', 'G0 X0 Y0', 'M30', ''].join('\n') }; });
 }
 export interface PlacedCut { cut: CutPart; at: Placement; label: string }
 export interface ToolProgram { cutter: Cutter; /** takımın gerçek çapı */ d: number; name: string; lines: string[] }
@@ -139,13 +142,13 @@ export function programs(parts: PlacedCut[], t: number, o: CamOptions): ToolProg
   const r = p10.d / 2;
   for (const { cut, at } of parts) for (const op of cut.ops) if (op.kind === 'cutout') { const [x, y] = op.at, [w, h] = op.size; contour(p10, ([[x + r, y + r], [x + w - r, y + r], [x + w - r, y + h - r], [x + r, y + h - r]] as Vec2[]).map((v) => toSheet(at, v)), t + o.through, o.tabs); }
   for (const { at } of [...parts].sort((a, b) => a.at.w * a.at.h - b.at.w * b.at.h)) contour(p10, [[at.x - r, at.y - r], [at.x - r, at.y + at.h + r], [at.x + at.w + r, at.y + at.h + r], [at.x + at.w + r, at.y - r]], t + o.through, o.tabs);
-  return ([[o.t3, 'matkap', p3], [o.t4, 'parmak freze', p4], [o.t10, 'parmak freze', p10]] as const).map(([cutter, name, p]) => { p.up(); return { cutter, d: p.d, name: `${f(p.d)} mm ${name}`, lines: p.out }; }).filter((x) => x.lines.some((l) => l.startsWith('G1')));
+  return ([[o.t3, cev('matkap'), p3], [o.t4, cev('parmak freze'), p4], [o.t10, cev('parmak freze'), p10]] as const).map(([cutter, name, p]) => { p.up(); return { cutter, d: p.d, name: `${f(p.d)} mm ${name}`, lines: p.out }; }).filter((x) => x.lines.some((l) => l.startsWith('G1')));
 }
 export const placedCuts = (r: Production, s: StockPlan, i: number): PlacedCut[] => s.result.sheets[i]!.map((at) => ({ cut: shapeOf(r, at.id).cut, at, label: r.pieces.get(at.id)!.label }));
 /** grbl: takım başına bir dosya. mach3: takım değişimli tek dosya (Mach3, LinuxCNC). */
 export function sheetGcode(r: Production, s: StockPlan, i: number, o: CamOptions = DEFAULT_CAM): { name: string; text: string }[] {
-  const size = s.result.sizes[i]!, tag = `levha${i + 1}${ownTag(s, i)}`, P = programs(placedCuts(r, s, i), s.t, o), head = (n: string) => [`(${ascii(`${r.project.name} - ${s.name} ${i + 1}`).replace(/[()]/g, '')})`, `(${ascii(n)})`, `(${size.own === undefined ? 'Levha' : 'Elde kalan parca'} ${f(size.w)}x${f(size.h)}x${f(s.t)} mm. Sifir: sol alt kose, Z0 levha ust yuzu)`, '(Ilk kullanimda havada, sonra atik levhada dene)', 'G21', 'G90', 'G17', 'G94', ...(o.dialect === 'mach3' ? ['G40 G49 G80'] : [])];
+  const size = s.result.sizes[i]!, tag = `${cev('levha§dosya')}${i + 1}${ownTag(s, i)}`, P = programs(placedCuts(r, s, i), s.t, o), head = (n: string) => [`(${ascii(`${r.project.name} - ${s.name} ${i + 1}`).replace(/[()]/g, '')})`, `(${ascii(n)})`, note('{a} {w}×{h}×{t} mm. Sıfır: sol alt köşe, Z0 levhanın üst yüzü', { a: size.own === undefined ? cev('Levha') : cev('Elde kalan parça'), w: f(size.w), h: f(size.h), t: f(s.t) }), note('İlk kullanımda havada, sonra atık levhada dene'), 'G21', 'G90', 'G17', 'G94', ...(o.dialect === 'mach3' ? ['G40 G49 G80'] : [])];
   const spin = (c: Cutter) => [`M3 S${c.rpm}`, 'G4 P3', `G0 Z${f(o.safe)}`];
   if (o.dialect === 'grbl') return P.map((p, k) => ({ name: `${tag}_${k + 1}_d${f(p.d)}`, text: [...head(p.name), ...spin(p.cutter), ...p.lines, 'M5', 'G0 X0 Y0', 'M30', ''].join('\n') }));
-  return [{ name: tag, text: [...head('Takimlar: ' + P.map((p) => `T${p.cutter.no}=${p.name}`).join(', ')), ...P.flatMap((p) => ['M5', `T${p.cutter.no} M6 (${ascii(p.name)})`, `G43 H${p.cutter.no}`, ...spin(p.cutter), ...p.lines]), 'M5', 'G0 X0 Y0', 'M30', ''].join('\n') }];
+  return [{ name: tag, text: [...head(cev('Takımlar: {a}', { a: P.map((p) => `T${p.cutter.no}=${p.name}`).join(', ') })), ...P.flatMap((p) => ['M5', `T${p.cutter.no} M6 (${ascii(p.name)})`, `G43 H${p.cutter.no}`, ...spin(p.cutter), ...p.lines]), 'M5', 'G0 X0 Y0', 'M30', ''].join('\n') }];
 }

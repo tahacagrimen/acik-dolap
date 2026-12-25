@@ -1,3 +1,4 @@
+import { cev, kucult } from '@acik-dolap/dil';
 import { PASS, SHALLOW, isPattern, type CabinetSpec, type DoorModel, type Pass } from '@acik-dolap/engine';
 import { finish } from './palette.ts';
 import { clip, columnBlock, frontOf, range, toWall, type Column, type Item, type Project, type Room, type Style, type Utility } from './room.ts';
@@ -33,7 +34,7 @@ export function columnIn(r: Room, i: Pick<Item, 'wall' | 'x' | 'spec'>, c: Colum
   const [a, b] = range(q, 0), [, y1] = range(q, 1); return b - a < 0.5 ? undefined : { x0: a - i.x, x1: b - i.x, y1 };
 }
 /** İçindeki cihaz ya da çekmece gövdeden belli bir derinlik ister */
-const depthFor = (s: CabinetSpec): [number, string] => (s.zones.some((z) => z.kind === 'oven' || z.kind === 'fridge') ? [555, 'Ankastre cihaz'] : s.top === 'rails' || s.hob ? [500, 'Evye ya da ocak'] : s.zones.some((z) => z.kind === 'drawers') ? [290, 'Çekmece rayı'] : [SHALLOW[s.mount], 'Gövde']);
+const depthFor = (s: CabinetSpec): [number, string] => (s.zones.some((z) => z.kind === 'oven' || z.kind === 'fridge') ? [555, cev('Ankastre cihaz')] : s.top === 'rails' || s.hob ? [500, cev('Evye ya da ocak')] : s.zones.some((z) => z.kind === 'drawers') ? [290, cev('Çekmece rayı')] : [SHALLOW[s.mount], cev('Gövde')]);
 /** Kolonun ve sıvasının önünde bırakılan boşluk. Kolona asılan üst dolap kolona dayanır. */
 const AIR = 10;
 export function yieldTo(r: Room, i: Item): Yield {
@@ -42,12 +43,12 @@ export function yieldTo(r: Room, i: Item): Yield {
     const q = columnIn(r, i, c); if (!q) continue; const s = i.spec;
     // dolgu parçasının yalnız ön paneli vardır
     if (s.space === 'filler' && q.y1 < s.D - 60) continue;
-    if (i.off !== undefined || s.space) return { setback: 0, why: `${c.round ? 'Boruyla' : 'Kolonla'} çakışıyor.` };
-    if (s.mount === 'wall') { const mid = s.W / 2; if (q.x1 - q.x0 < 250 || mid < q.x0 + 50 || mid > q.x1 - 50) return { setback: 0, why: `${c.round ? 'Boruyla' : 'Kolonla'} çakışıyor. ${c.round || c.w < 250 ? 'Önüne asılırsa vidası duvara ulaşmaz. Dolabı yana kaydır, aradaki boşluğu dolgu parçasıyla kapat.' : 'Dolabı kolonun yanına al ya da ortasını kolona denk getirip önüne as.'}` }; hang = [Math.round(q.x0), Math.round(q.x1)]; }
+    if (i.off !== undefined || s.space) return { setback: 0, why: cev('{a} çakışıyor.', { a: c.round ? cev('Boruyla') : cev('Kolonla') }) };
+    if (s.mount === 'wall') { const mid = s.W / 2; if (q.x1 - q.x0 < 250 || mid < q.x0 + 50 || mid > q.x1 - 50) return { setback: 0, why: cev('{a} çakışıyor. {a2}', { a: c.round ? cev('Boruyla') : cev('Kolonla'), a2: c.round || c.w < 250 ? cev('Önüne asılırsa vidası duvara ulaşmaz. Dolabı yana kaydır, aradaki boşluğu dolgu parçasıyla kapat.') : cev('Dolabı kolonun yanına al ya da ortasını kolona denk getirip önüne as.') }) }; hang = [Math.round(q.x0), Math.round(q.x1)]; }
     const need = Math.ceil(q.y1 + (s.mount === 'wall' ? 0 : AIR)); if (need > setback) { setback = need; pipe = !!c.round; }
   }
   if (!setback) return { setback: 0 };
-  const [min, what] = depthFor(i.spec), left = i.spec.D - setback; if (left < min) return { setback: 0, why: `${pipe ? 'Boruyla' : 'Kolonla'} çakışıyor. Önünde ${Math.max(0, Math.round(left))} mm kalıyor; ${what.toLocaleLowerCase('tr')} için en az ${min} mm gerekir.` };
+  const [min, what] = depthFor(i.spec), left = i.spec.D - setback; if (left < min) return { setback: 0, why: cev('{a} çakışıyor. Önünde {a2} mm kalıyor; {a3} için en az {min} mm gerekir.', { a: pipe ? cev('Boruyla') : cev('Kolonla'), a2: Math.max(0, Math.round(left)), a3: kucult(what), min }) };
   return { setback, ...(pipe ? { pipe } : {}), ...(hang ? { hang } : {}) };
 }
 /** Yerdeki dolap bu kolonun önünde durabilir mi; dolabın yeri değişmeden bilinir */

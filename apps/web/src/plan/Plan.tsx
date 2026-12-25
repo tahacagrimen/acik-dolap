@@ -1,3 +1,4 @@
+import { cev } from '@acik-dolap/dil';
 import { FRONT_DEPTH, at, block, bounds, columnShape, drawTo, find, finish, frontOf, floorOf, itemBlock, itemProblems, labels, leaves, lights, line, next, outline, redraw, tidyShape, vertical, wallLetter, walls, worktops, yieldTo, type Item, type Project, type Vec2 } from '@acik-dolap/planner';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { adds, press, tap } from '../drag.ts';
@@ -67,7 +68,7 @@ export function Plan() {
   const unit = (i: Item) => <Unit key={i.id} p={p} i={i} s={s} k={k} on={group.includes(i.id)} bad={itemProblems(p, i).length > 0} name={names.get(i.id)!} />, item = q?.kind === 'item' ? q.v : undefined, marks = draw ? [] : measures(p, sel, 'plan', !!live, also);
   return (
     <div className={`tuval plan2 ${draw ? 'cizim' : ''}`} ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-      <svg ref={svg} width="100%" height="100%" role="img" aria-label="Mutfağın üstten planı">
+      <svg ref={svg} width="100%" height="100%" role="img" aria-label={cev('Mutfağın üstten planı')}>
         <defs><pattern id="izgara" patternUnits="userSpaceOnUse" width={step * k} height={step * k} x={cam.x % (step * k)} y={cam.y % (step * k)}><circle cx={step * k} cy={step * k} r={0.9} /><circle cx={0} cy={0} r={0.9} /><circle cx={0} cy={step * k} r={0.9} /><circle cx={step * k} cy={0} r={0.9} /></pattern></defs>
         <rect width="100%" height="100%" fill="url(#izgara)" className="noktalar" />
         <g className={draw ? 'soluk' : ''}>
@@ -94,7 +95,7 @@ export function Plan() {
         </g>
         {draw && <Draw s={s} k={k} />}{area && <rect className="secimalani" x={Math.min(area.a[0], area.b[0]) - (box.current?.getBoundingClientRect().left ?? 0)} y={Math.min(area.a[1], area.b[1]) - (box.current?.getBoundingClientRect().top ?? 0)} width={Math.abs(area.b[0] - area.a[0])} height={Math.abs(area.b[1] - area.a[1])} />}
       </svg>
-      {!project.items.length && !draw && !live && <p className="bos" data-panel={undefined} style={{ left: s([b.cx, b.cy])[0], top: s([b.cx, b.cy])[1] }}>Soldan bir dolabı buraya sürükle</p>}
+      {!project.items.length && !draw && !live && <p className="bos" data-panel={undefined} style={{ left: s([b.cx, b.cy])[0], top: s([b.cx, b.cy])[1] }}>{cev('Soldan bir dolabı buraya sürükle')}</p>}
     </div>
   );
 }
@@ -108,7 +109,7 @@ function Edges({ p, i, s, k, one }: { p: Project; i: Item; s: S; k: number; one:
 function Draw({ s, k }: { s: S; k: number }) {
   const pts = useStore((q) => q.draw)!, set = useStore((q) => q.set), [cur, setCur] = useState<Vec2>(), [typed, setTyped] = useState(''), typedRef = useRef(typed), raw = useRef<Vec2>(undefined), alt = useRef(false), from = useRef<Vec2 | undefined>(undefined); typedRef.current = typed;
   const snapTo = (P: Vec2) => drawTo(useStore.getState().draw!, P, { free: alt.current, reach: 12 / k, step: k > 0.12 ? 10 : 50, ...(Number(typedRef.current) > 0 ? { len: Number(typedRef.current) } : {}) });
-  const finish = (q: Vec2[]) => { const shape = tidyShape(q); if (!shape) return useStore.getState().say('Bu biçim oda olamıyor. Duvarlar birbirini kesmesin, en az üç köşe olsun.'); const st = useStore.getState(), n = redraw(st.project, shape); st.set({ draw: undefined, drawer: 'oda' }); st.commit(n.p); if (n.lost) st.say(`Oda hazır. ${n.lost} dolap yeni biçime sığmadı; geri al düğmesiyle dönebilirsin.`); else st.say('Oda hazır. Şimdi kapıları ve pencereleri duvarlara sürükle.'); setTimeout(() => view.now?.fit(), 60); };
+  const finish = (q: Vec2[]) => { const shape = tidyShape(q); if (!shape) return useStore.getState().say(cev('Bu biçim oda olamıyor. Duvarlar birbirini kesmesin, en az üç köşe olsun.')); const st = useStore.getState(), n = redraw(st.project, shape); st.set({ draw: undefined, drawer: 'oda' }); st.commit(n.p); if (n.lost) st.say(cev('Oda hazır. {lost} dolap yeni biçime sığmadı; geri al düğmesiyle dönebilirsin.', { lost: n.lost })); else st.say(cev('Oda hazır. Şimdi kapıları ve pencereleri duvarlara sürükle.')); setTimeout(() => view.now?.fit(), 60); };
   const near = (P: Vec2) => { const q = useStore.getState().draw!; return q.length > 2 && Math.hypot(P[0] - q[0]![0], P[1] - q[0]![1]) * k < 16; };
   const put = (P: Vec2) => { const q = useStore.getState().draw!; if (!typedRef.current && near(P)) return finish(q); const n = snapTo(P), l = q.at(-1); if (l && Math.hypot(n[0] - l[0], n[1] - l[1]) < 50) return; set({ draw: [...q, n] }); setTyped(''); };
   useEffect(() => {
@@ -129,5 +130,5 @@ function Draw({ s, k }: { s: S; k: number }) {
 /** Çizerken altta duran yönerge */
 export function DrawBar() {
   const { draw, set } = useStore(); if (!draw) return null; const n = draw.length;
-  return <div className="cizimcubugu" data-panel data-kenar="b"><Icon n="kalem" /><p><b>{!n ? 'İlk köşeye tıkla' : n < 3 ? 'Sonraki köşeye tıkla' : 'İlk köşeye tıklayınca oda kapanır'}</b><span>Ölçüyü yazıp Enter’a basabilirsin. Alt: serbest açı</span></p><button disabled={!n} onClick={() => set({ draw: draw.slice(0, -1) })}>Son köşeyi sil</button><button onClick={() => set({ draw: undefined })}>Vazgeç</button></div>;
+  return <div className="cizimcubugu" data-panel data-kenar="b"><Icon n="kalem" /><p><b>{!n ? cev('İlk köşeye tıkla') : n < 3 ? cev('Sonraki köşeye tıkla') : cev('İlk köşeye tıklayınca oda kapanır')}</b><span>{cev('Ölçüyü yazıp Enter’a basabilirsin. Alt: serbest açı')}</span></p><button disabled={!n} onClick={() => set({ draw: draw.slice(0, -1) })}>{cev('Son köşeyi sil')}</button><button onClick={() => set({ draw: undefined })}>{cev('Vazgeç')}</button></div>;
 }

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { DEFAULT_MATERIAL, DOOR_NAMES, JOINT, MODULES, aabb, apply, archOf, buildCabinet, conflicts, faceOps, isFramed, isPattern, lightSpots, mul, pocketPath, thinSpots, type CabinetSpec, type DoorModel, type ModuleType } from '@acik-dolap/engine';
+import { DEFAULT_MATERIAL, DOOR_NAMES, FRONT, HINGE, JOINT, MODULES, aabb, apply, archOf, buildCabinet, conflicts, faceOps, isFramed, isPattern, lightSpots, mul, pocketPath, thinSpots, type CabinetSpec, type DoorModel, type ModuleType } from '@acik-dolap/engine';
 import { checkCabinet, loadKernel, type Kernel } from '../src/index.ts';
 
 let k: Kernel;
@@ -19,6 +19,8 @@ cases.push(
   ...[300, 400, 450, 500, 600, 800, 900].map((w) => W(w, 'Üst dolap', (s) => { s.light = true; })), W(618, 'Üst dolap', (s) => { s.light = true; s.covers = { left: true }; }), W(836, 'Üst dolap', (s) => { s.light = true; s.covers = { left: true, right: true }; }), W(400, 'Açık üst raf', (s) => { s.light = true; }), W(600, 'Kısa üst dolap', (s) => { s.light = true; s.D = 400; }), W(undefined, 'Kör köşe üst dolap', (s) => { s.light = true; }), W(undefined, 'Kör köşe üst dolap', (s) => { s.light = true; const right = s.blind!.side !== 'right'; s.blind!.side = right ? 'right' : 'left'; for (const z of s.zones) if (z.kind === 'door') z.hinge = right ? 'left' : 'right'; }),
   // kapak modelleri
   ...(Object.keys(DOOR_NAMES) as DoorModel[]).filter((m) => m !== 'flat').flatMap((m) => [W(300, 'Tek kapaklı alt dolap', (s) => { s.door = m; }), W(800, 'Çift kapaklı alt dolap', (s) => { s.door = m; }), W(600, 'Üst dolap', (s) => { s.door = m; }), W(500, 'Çekmece ve kapak', (s) => { s.door = m; }), W(636, 'Çekmeceli alt dolap', (s) => { s.door = m; s.covers = { left: true, right: true }; }), W(undefined, 'Kör köşe dolabı', (s) => { s.door = m; }), W(undefined, 'Buzdolabı boy dolabı', (s) => { s.door = m; })]),
+  // kalkar kapak
+  ...(Object.keys(DOOR_NAMES) as DoorModel[]).filter((m) => m !== 'flat').flatMap((m) => [450, 900].map((w) => W(w, 'Kalkar kapaklı üst dolap', (s) => { s.door = m; }))), W(618, 'Kalkar kapaklı üst dolap', (s) => { s.covers = { left: true }; s.light = true; }), W(600, 'Buzdolabı boy dolabı', (s) => { s.zones[1]!.hinge = 'top'; }),
   // arkadan geçen tesisat
   W(600, 'Tek kapaklı alt dolap', (s) => { s.pass = [{ kind: 'power', x: 300, z: 300, w: 110, h: 110 }]; }), W(600, 'Çekmeceli alt dolap', (s) => { s.pass = [{ kind: 'gas', x: 200, z: 420, w: 130, h: 130 }]; }), W(900, 'Evye dolabı', (s) => { s.pass = [{ kind: 'water', x: 160, z: 550, w: 250, h: 120 }, { kind: 'drain', x: 450, z: 400, w: 130, h: 130 }]; }),
   W(600, 'Üst dolap', (s) => { s.pass = [{ kind: 'power', x: 130, z: 112, w: 110, h: 110 }]; }), W(600, 'Kiler dolabı', (s) => { s.pass = [{ kind: 'power', x: 300, z: 1100, w: 110, h: 110 }, { kind: 'water', x: 300, z: 400, w: 250, h: 120 }]; }),
@@ -76,6 +78,25 @@ describe('evye ve ocak boşluğu', () => {
   it.each(['sink', 'oven'] as const)('%s: ön kuşak ile arkalık arasında en az 480 mm açık', (t) => {
     const c = buildCabinet(MODULES.find((m) => m.type === t)!.create()), box = (id: string) => { const i = c.instances.find((q) => q.id === id)!; return aabb(i.m, c.parts.find((p) => p.key === i.part)!.size); };
     expect(c.instances.some((i) => i.id === 'ust')).toBe(false); expect(box('arka').min[1] - box('kusak_on').max[1]).toBeGreaterThan(480);
+  });
+});
+describe('kalkar kapak', () => {
+  const lift = (W: number, f: (s: CabinetSpec) => void = () => undefined, type: ModuleType = 'wallLift') => { const s = MODULES.find((d) => d.type === type)!.create(W); f(s); return s; }, codes = (s: CabinetSpec) => buildCabinet(s).notices.map((n) => n.code);
+  it.each([450, 600, 900])('%s mm: her menteşenin tabanı üst panelin içinde, tasın tam karşısında', (W) => {
+    for (const left of [false, true]) {
+      const c = buildCabinet(lift(W, (s) => { if (left) { s.covers = { left: true }; s.W += 18; } })), at = (id: string, name: string) => { const i = c.instances.find((q) => q.id === id)!, p = c.parts.find((q) => q.key === i.part)!; return p.ops.flatMap((o) => (o.kind === 'hole' && o.name === name ? [apply(i.m, [o.at[0], o.at[1], p.size[2]])] : [])); };
+      const cups = at('kapak_0_0', 'Menteşe tası'), plates = at('ust', 'Menteşe tabanı'); expect(cups).toHaveLength(2); expect(plates).toHaveLength(4);
+      for (const q of cups) { const mine = plates.filter((v) => Math.abs(v[0] - q[0]) < 20); expect(mine).toHaveLength(2); expect((mine[0]![0] + mine[1]![0]) / 2).toBeCloseTo(q[0], 3); for (const v of mine) { expect(v[1]).toBeCloseTo(37, 3); expect(v[2] - q[2], 'yan kapaktaki menteşeyle aynı açıklık').toBeCloseTo(HINGE.cup + FRONT.gap / 2 - DEFAULT_MATERIAL.t, 3); } }
+      const side = c.parts.filter((p) => p.role === 'side').flatMap((p) => p.ops.map((o) => o.name)); expect(side).not.toContain('Menteşe tabanı'); expect(c.hardware.filter((h) => h.key.startsWith('amortisor')).map((h) => h.qty)).toEqual([2]);
+    }
+  });
+  it('kulp altta ve ortada; ağırlığı amortisör satırında', () => {
+    const c = buildCabinet(lift(800)), d = c.parts.find((p) => p.role === 'door')!, h = d.ops.flatMap((o) => (o.kind === 'hole' && o.name === 'Kulp deliği' ? [o.at] : [])); expect(h.map((q) => q[1])).toEqual([45, 45]); expect((h[0]![0] + h[1]![0]) / 2).toBeCloseTo(d.size[0] / 2, 3);
+    expect(c.hardware.find((q) => q.key.startsWith('amortisor'))!.key).toBe(`amortisor-${Math.round(d.size[0] * d.size[1] * d.size[2] * 730e-8)}-${d.size[1]}`);
+  });
+  it('olmayacak yerde söyler', () => {
+    expect(codes(lift(600, (s) => { s.zones[0]!.shelves = 1; }))).toContain('lift-shelf'); expect(codes(lift(600, (s) => { s.H = 720; }))).toContain('lift-h'); expect(codes(lift(450, (s) => { s.zones[0]!.hinge = 'top'; }, 'base1'))).toContain('lift');
+    expect(codes(lift(600, (s) => { s.zones[0]!.doors = 2; }))).not.toContain('lift'); expect(buildCabinet(lift(600, (s) => { s.zones[0]!.doors = 2; })).hardware.some((h) => h.key.startsWith('amortisor'))).toBe(false);
   });
 });
 it.each(['45x9.5', '48x6', '52x5.5', 'none'] as const)('menteşe tası %s: vidalar tasa ve kenara değmiyor', (hingeCup) => {

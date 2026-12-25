@@ -1,3 +1,4 @@
+import { cev } from '@acik-dolap/dil';
 import { OrbitControls } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
 import { apply, screwAxis, type Vec3 } from '@acik-dolap/engine';
@@ -21,18 +22,18 @@ function Pieces({ d, geo }: { d: Shown; geo: PartGeo }) {
           {c.instances.filter((i) => fronts || (i.group !== 'front' && i.group !== 'cover')).map((i) => { const p = geo.parts.get(i.part)!; return <group key={i.id} matrixAutoUpdate={false} matrix={mat4(i.m, mul3(move.get(i.id)!, e))}><mesh geometry={p.g}><meshStandardMaterial color={colorOf(d, p.front)} roughness={0.7} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} /></mesh><lineSegments geometry={p.l}><lineBasicMaterial color="#2a2f37" /></lineSegments><Pane geo={geo} id={i.id} /></group>; })}
           {screws.map(({ s, at }) => <mesh key={s.id} geometry={geo.screw} matrixAutoUpdate={false} matrix={mat4(s.m, at)}><meshStandardMaterial color={ORANGE} roughness={0.4} /></mesh>)}{dots.length > 0 && <Dots at={dots} size={6} />}
         </group></group></Canvas></div>
-      <footer>{!single && <><label className="kaydir">Ayır<input type="range" min={0} max={1} step={0.01} value={e} onChange={(v) => setE(Number(v.target.value))} /></label><label className="onay"><input type="checkbox" checked={fronts} onChange={(v) => setFronts(v.target.checked)} />Kapakları ve görünen panelleri göster</label></>}<p>{c.instances.length} parça{c.screws.length ? `, ${c.screws.length} vida. Turuncu noktalar 4×30 vidaların yeridir.` : '.'}</p></footer>
+      <footer>{!single && <><label className="kaydir">{cev('Ayır')}<input type="range" min={0} max={1} step={0.01} value={e} onChange={(v) => setE(Number(v.target.value))} /></label><label className="onay"><input type="checkbox" checked={fronts} onChange={(v) => setFronts(v.target.checked)} />{cev('Kapakları ve görünen panelleri göster')}</label></>}<p>{cev('{n} parça', { n: c.instances.length })}{c.screws.length > 0 && <>, {cev('{n} vida', { n: c.screws.length })}. {cev('Turuncu noktalar 4×30 vidaların yeridir.')}</>}</p></footer>
     </div>
   );
 }
 /** Dolabın kurulumu ve parçaları. Gövdesi olmayan parçada (dolgu, makine kapağı) kurulum adımı yoktur. */
 export function CabinetView({ d, code, head }: { d: Shown; code?: string; head: (tabs: ReactNode) => ReactNode }) {
   const geo = useParts(d.cabinet), steps = !d.cabinet.spec.space, [tab, setTab] = useState<'adim' | 'parca'>(steps ? 'adim' : 'parca');
-  return <>{head(steps && <div className="hapgrup gecis" role="group" aria-label="Görünüm"><button aria-pressed={tab === 'adim'} onClick={() => setTab('adim')}>Kurulum</button><button aria-pressed={tab === 'parca'} onClick={() => setTab('parca')}>Parçalar</button></div>)}
-    {!geo || geo === 'hata' ? <p className="bekle">{geo ? 'Geometri çekirdeği yüklenemedi. Sayfayı yenileyip yeniden dene.' : 'Parçalar hazırlanıyor…'}</p> : tab === 'adim' ? <Guide d={d} geo={geo} {...(code ? { code } : {})} /> : <Pieces d={d} geo={geo} />}</>;
+  return <>{head(steps && <div className="hapgrup gecis" role="group" aria-label={cev('Görünüm')}><button aria-pressed={tab === 'adim'} onClick={() => setTab('adim')}>{cev('Kurulum')}</button><button aria-pressed={tab === 'parca'} onClick={() => setTab('parca')}>{cev('Parçalar')}</button></div>)}
+    {!geo || geo === 'hata' ? <p className="bekle">{geo ? cev('Geometri çekirdeği yüklenemedi. Sayfayı yenileyip yeniden dene.') : cev('Parçalar hazırlanıyor…')}</p> : tab === 'adim' ? <Guide d={d} geo={geo} {...(code ? { code } : {})} /> : <Pieces d={d} geo={geo} />}</>;
 }
 export function Inspect({ d, title, link, say, onClose }: { d: Shown; title: string; link: string; say: (t: string) => void; onClose: () => void }) {
   const box = useRef<HTMLDialogElement>(null); useEffect(() => { box.current?.showModal(); }, []);
-  const copy = () => { navigator.clipboard.writeText(link).then(() => say('Kurulum bağlantısı kopyalandı. Açan kişi yalnız bu dolabı görür.'), () => say('Bağlantı kopyalanamadı. Tarayıcının pano iznini kontrol et.')); };
-  return <dialog ref={box} className="incele" onClose={onClose} aria-label={`${title}: kurulum`}><CabinetView d={d} head={(tabs) => <header><h2>{title}</h2>{tabs}<span className="sag"><button className="yalin" onClick={copy}>Bağlantıyı kopyala</button><button className="yalin kare" aria-label="Kapat" onClick={() => box.current?.close()}>✕</button></span></header>} /></dialog>;
+  const copy = () => { navigator.clipboard.writeText(link).then(() => say(cev('Kurulum bağlantısı kopyalandı. Açan kişi yalnız bu dolabı görür.')), () => say(cev('Bağlantı kopyalanamadı. Tarayıcının pano iznini kontrol et.'))); };
+  return <dialog ref={box} className="incele" onClose={onClose} aria-label={cev('{title}: kurulum', { title })}><CabinetView d={d} head={(tabs) => <header><h2>{title}</h2>{tabs}<span className="sag"><button className="yalin" onClick={copy}>{cev('Bağlantıyı kopyala')}</button><button className="yalin kare" aria-label={cev('Kapat')} onClick={() => box.current?.close()}>✕</button></span></header>} /></dialog>;
 }

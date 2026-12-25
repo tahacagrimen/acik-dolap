@@ -1,4 +1,5 @@
 /** Arayüzün de kullandığı ayarlar. PDF ve WASM çekmez; sayfanın ilk yükü küçük kalır. */
+import { cev } from '@acik-dolap/dil';
 import { JOINT } from '@acik-dolap/engine';
 export type Dialect = 'grbl' | 'mach3';
 export interface CamOptions {
@@ -20,8 +21,8 @@ export const DEFAULT_CAM: CamOptions = {
 };
 /** Başlangıç değerleri. Takım ve makine üreticisinin önerisi her zaman önceliklidir. */
 export const CAM_PRESETS: { id: 'masaustu' | 'atolye'; name: string; about: string; cam: CamOptions }[] = [
-  { id: 'atolye', name: 'Atölye makinesi', about: 'Vakumlu ya da ağır gövdeli makine', cam: DEFAULT_CAM },
-  { id: 'masaustu', name: 'Masaüstü makine', about: 'Hafif gövde: ince ve yavaş geçişler', cam: { ...DEFAULT_CAM, t10: { ...DEFAULT_CAM.t10, feed: 1500, plunge: 400, step: 2.5 }, t4: { ...DEFAULT_CAM.t4, feed: 1000, plunge: 300, step: 1.5 }, t3: { ...DEFAULT_CAM.t3, plunge: 300, step: 3 } } },
+  { id: 'atolye', name: cev('Atölye makinesi'), about: cev('Vakumlu ya da ağır gövdeli makine'), cam: DEFAULT_CAM },
+  { id: 'masaustu', name: cev('Masaüstü makine'), about: cev('Hafif gövde: ince ve yavaş geçişler'), cam: { ...DEFAULT_CAM, t10: { ...DEFAULT_CAM.t10, feed: 1500, plunge: 400, step: 2.5 }, t4: { ...DEFAULT_CAM.t4, feed: 1000, plunge: 300, step: 1.5 }, t3: { ...DEFAULT_CAM.t3, plunge: 300, step: 3 } } },
 ];
 /** Eksik ya da sınır dışı ayarı güvenli değere çeker */
 export function camOptions(o: Partial<CamOptions> = {}): CamOptions {
@@ -35,7 +36,7 @@ export function readTrial(cam: Pick<CamOptions, 'dia10'>, t: number, width: numb
   return { dia10: dia, ok: dia >= DIA.dia10[0] && dia <= DIA.dia10[1], play: r(width - t), deep: r(depth - JOINT.groove) };
 }
 /** ZIP açmadan tek tek indirilebilen dosyalar */
-export const SINGLES = { kilavuz: 'Montaj kılavuzu (PDF)', yerlesim: 'Yerleşim ve tezgâh planı (PDF)', satinalma: 'Satın alma listesi (PDF)', listeler: 'Bütün listeler (Excel)', etiketler: 'Etiketler (PDF)', cizimler: 'Teknik çizimler (PDF)', deneme: 'Deneme köşesi (ZIP)', atolye: 'CNC atölyesi paketi (ZIP)' } as const;
+export const SINGLES = { kilavuz: cev('Montaj kılavuzu (PDF)'), yerlesim: cev('Yerleşim ve tezgâh planı (PDF)'), satinalma: cev('Satın alma listesi (PDF)'), listeler: cev('Bütün listeler (Excel)'), etiketler: cev('Etiketler (PDF)'), cizimler: cev('Teknik çizimler (PDF)'), deneme: cev('Deneme köşesi (ZIP)'), atolye: cev('CNC atölyesi paketi (ZIP)') } as const;
 export type Single = keyof typeof SINGLES;
 export interface ShopRow { key: string; name: string; qty: number; unit: string; note: string; price?: number; sum?: number }
 export const shopTotal = (rows: ShopRow[]) => ({ sum: Math.round(rows.reduce((a, r) => a + (r.sum ?? 0), 0) * 100) / 100, missing: rows.filter((r) => r.price === undefined).length });
