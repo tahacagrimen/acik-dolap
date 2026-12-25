@@ -19,6 +19,7 @@ npm run check
 - Her işlem tek yüzden, 3 eksende yapılabilmeli. Levhanın çevrilmesini gerektiren değişiklik kabul edilmez.
 - `packages/engine/src/joint.ts` içindeki bir değeri değiştirirsen `research/duz-kanal` denetimlerini de çalıştır.
 - Yeni modül eklersen `packages/geometry/test/moduller.test.ts` onu kendiliğinden dener. Testi gevşetme, modülü düzelt.
+- Sitedeki metinler `apps/web/site` içindedir: sorular `sorular.ts`, sürüm notları `surumler.ts`. Ölçüyü elle yazma, motordan oku.
 - Kullanıcıya görünen metin Türkçe, kısa ve ne yapılacağını söyleyen cümle olsun.
 
 ## Rastgele dolap denemesi

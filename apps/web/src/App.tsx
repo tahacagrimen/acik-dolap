@@ -3,13 +3,15 @@ import { cabinetIn, find, frontOf, isFree, labels, problems, wallLetter, walls, 
 import { moduleDef } from '@acik-dolap/engine';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { cancelDrag } from './drag.ts';
+import { download, slug } from './files.ts';
 import { DrawBar, Plan } from './plan/Plan.tsx';
 import { site, toLink } from './share.ts';
 import { useStore, type Drawer } from './store.ts';
-import { FileInput, HelpDialog, ProjectsDialog, StartDialog } from './ui/Dialogs.tsx';
+import { FileInput, HelpDialog } from './ui/Dialogs.tsx';
 import { Overlay } from './ui/Overlay.tsx';
-import { Production, download, slug } from './ui/Production.tsx';
-import { Icon, Tool } from './ui/icons.tsx';
+import { Production } from './ui/Production.tsx';
+import { StartDialog } from './ui/Start.tsx';
+import { Icon, Mark, Tool } from './ui/icons.tsx';
 import { DRAWERS, Inspector } from './ui/panels.tsx';
 import { view } from './view.ts';
 
@@ -21,12 +23,12 @@ function Menu() {
   useEffect(() => { const f = (e: PointerEvent) => { if (box.current?.open && !box.current.contains(e.target as Node)) box.current.open = false; }; addEventListener('pointerdown', f, true); return () => removeEventListener('pointerdown', f, true); }, []);
   return (
     <details className="menu" ref={box} onKeyDown={(e) => { if (e.key === 'Escape') box.current!.open = false; }}><summary aria-label="Proje menüsü" title="Proje menüsü"><Icon n="asagi" /></summary><div>
-      <button onClick={run(() => set({ dialog: 'yeni' }))}>Yeni mutfak</button><button onClick={run(() => set({ dialog: 'projeler' }))}>Projelerim</button><hr />
+      <a href="../projeler/">Projelerim</a><button onClick={run(() => set({ dialog: 'yeni' }))}>Yeni mutfak</button><hr />
       <button onClick={run(() => file.current!.click())}>Dosyadan aç</button><button onClick={run(() => download(`${name}.json`, JSON.stringify(project, null, 1), 'application/json'))}>Dosyaya kaydet</button><button onClick={run(() => begin({ ...structuredClone(project), name: `${project.name} kopyası`.slice(0, 80) }))}>Kopyasını aç</button><hr />
       <button onClick={run(share)}>Paylaşım bağlantısını kopyala</button>
       {screen === 'tasarim' && <button onClick={run(async () => { set({ mode: 'uc', sel: undefined }); for (let k = 0; k < 40 && !view.photo; k++) await wait(100); await wait(350); const b = await view.photo?.(); if (b) download(`${name}.png`, b, 'image/png'); else say('Görüntü alınamadı. Sahne yüklenince yeniden dene.'); })}>3D görüntüyü indir (PNG)</button>}<hr />
-      <button onClick={run(() => set({ dialog: 'yardim' }))}>Nasıl kullanılır?</button>
-    </div><FileInput input={file} onDone={say} /></details>
+      <button onClick={run(() => set({ dialog: 'yardim' }))}>Nasıl kullanılır?</button><a href="../sss/">Sık sorulan sorular</a>
+    </div><FileInput input={file} /></details>
   );
 }
 /** Yerleşim hataları, uyarılar ve tek tuşla tamamlanabilen öneriler */
@@ -62,7 +64,7 @@ function Design() {
   );
 }
 export function App() {
-  const s = useStore(), { project: p, set, past, future, dialog, mode } = s, item = p.items.find((i) => i.id === s.inspect), design = s.screen === 'tasarim';
+  const s = useStore(), { project: p, set, past, future, dialog, mode } = s, item = p.items.find((i) => i.id === s.inspect), design = s.screen === 'tasarim', shut = () => set({ dialog: undefined });
   useEffect(() => { const t = useStore.getState().toast; if (t) useStore.getState().say(t); }, []);
   useEffect(() => { document.title = `${p.name || 'Mutfağım'} - Açık Dolap`; }, [p.name]);
   useEffect(() => {
@@ -80,13 +82,13 @@ export function App() {
   return (
     <div className={`uyg ekran-${s.screen}`}>
       <header className="ustcubuk">
-        <div className="hapgrup" data-panel data-kenar="t"><span className="logo" title="Açık Dolap"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 5v21h18" fill="none" stroke="currentColor" strokeWidth="5" /><path d="M14 20 23 9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg><b>Açık Dolap</b></span><input className="proje" aria-label="Proje adı" value={p.name} maxLength={80} onChange={(e) => s.patch({ name: e.target.value })} /><Menu /></div>
+        <div className="hapgrup" data-panel data-kenar="t"><a className="logo" href="../projeler/" title="Projelerime dön" aria-label="Açık Dolap: projelerime dön"><Mark /><b>Açık Dolap</b></a><input className="proje" aria-label="Proje adı" value={p.name} maxLength={80} onChange={(e) => s.patch({ name: e.target.value })} /><Menu /></div>
         {design && <div className="hapgrup gecis" data-panel data-kenar="t" role="group" aria-label="Görünüm"><button aria-pressed={mode === 'plan'} onClick={() => set({ mode: 'plan' })}>Plan</button><button aria-pressed={mode === 'uc'} disabled={!!s.draw} onClick={() => set({ mode: 'uc' })}>3D</button></div>}
         <div className="hapgrup sagda" data-panel data-kenar="t">{s.unsaved && <span className="kayitsiz" role="alert">Tarayıcı kaydetmiyor. Dosyaya kaydet.</span>}{undo}<Tool n="paylas" label="Paylaşım bağlantısını kopyala" onClick={share} />{design && <button className="birincil" onClick={() => set({ screen: 'uretim' })}>Üretim</button>}</div>
       </header>
       {design ? <Design /> : <Production />}
       {item && <Suspense><Inspect key={item.id} d={{ cabinet: cabinetIn(p, item), label: labels(p).get(item.id)!, carcass: p.style.carcass, front: frontOf(p.style, item) }} title={`${labels(p).get(item.id)!}: ${moduleDef(item.spec.type).name}`} link={guideLink(site(), labels(p).get(item.id)!, '', { cabinet: cabinetIn(p, item), front: frontOf(p.style, item) }, p.style)} say={s.say} onClose={() => set({ inspect: undefined })} /></Suspense>}
-      {dialog === 'yeni' ? <StartDialog key="yeni" fill={false} /> : dialog === 'doldur' ? <StartDialog key="doldur" fill /> : dialog === 'projeler' ? <ProjectsDialog /> : dialog === 'yardim' ? <HelpDialog /> : null}
+      {dialog === 'yeni' ? <StartDialog key="yeni" onClose={shut} onStart={(q, draw) => { s.begin(q); if (draw) set({ mode: 'plan', draw: [], drawer: undefined }); }} /> : dialog === 'doldur' ? <StartDialog key="doldur" fill={p} onClose={shut} onStart={(q) => { set({ sel: undefined, dialog: undefined }); s.commit(q); s.say('Oda yeniden dolduruldu. Geri al düğmesiyle eski hâline dönebilirsin.'); }} /> : dialog === 'yardim' ? <HelpDialog /> : null}
       <div className="bildirim" role="status">{s.toast && <p>{s.toast}</p>}</div>
     </div>
   );

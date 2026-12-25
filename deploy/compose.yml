@@ -3,6 +3,9 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
+      args:
+        # sitenin dış adresi, örnek: https://mutfak.ornek.com/ (boşsa herkese açık sitenin adresi yazılır)
+        SITE_URL: ${SITE_URL:-}
     ports:
       - "8080:8080"
     read_only: true

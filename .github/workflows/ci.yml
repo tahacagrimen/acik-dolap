@@ -45,6 +45,11 @@ jobs:
           curl -fsSI "localhost:8080/assets/$wasm" | grep -qi 'application/wasm'
           curl -fsSI localhost:8080/sw.js | grep -qi 'cache-control: no-cache'
           curl -fsS localhost:8080/manifest.json | grep -q '"start_url"'
+      - name: Bütün sayfalar açılıyor mu
+        run: |
+          for s in projeler planla katalog rehber sss yenilikler gizlilik; do curl -fsS "localhost:8080/$s/" | grep -q '<html lang="tr"'; curl -sSI "localhost:8080/$s" | grep -qi "^location: /$s/"; done
+          test "$(curl -sS -o /tmp/yok.html -w '%{http_code}' localhost:8080/olmayan/sayfa)" = 404
+          grep -q 'Açık Dolap' /tmp/yok.html
   yayinla:
     # yalnız main'e gönderilen ve bütün denetimlerden geçen sürüm yayına girer
     if: github.event_name == 'push'

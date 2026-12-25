@@ -114,6 +114,7 @@ section { padding: 16px; border-bottom: 1px solid var(--rule); display: grid; ga
 .kaydir { display: flex; align-items: center; gap: 10px; } .kaydir input { width: 220px; accent-color: var(--blue); }
 .bildirim { position: fixed; z-index: 60; bottom: 22px; left: 50%; translate: -50% 0; width: max-content; max-width: 92vw; } .bildirim p { background: var(--ink); color: #fff; border-radius: 8px; padding: 10px 16px; box-shadow: 0 8px 24px #14181f40; }
 
+a.dugme { display: inline-flex; align-items: center; min-height: 34px; padding: 6px 11px; border: 1px solid var(--rule); border-radius: 9px; color: inherit; text-decoration: none; }
 .cokme { display: grid; gap: 14px; justify-items: start; max-width: 520px; padding: 80px 24px; margin: auto; }
 
 
@@ -123,14 +124,14 @@ section { padding: 16px; border-bottom: 1px solid var(--rule); display: grid; ga
 .ustcubuk { position: absolute; z-index: 25; inset: 12px 12px auto; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: center; pointer-events: none; }
 .hapgrup { pointer-events: auto; display: flex; align-items: center; gap: 2px; height: 46px; padding: 0 5px; background: var(--paper); border-radius: var(--r); box-shadow: var(--lift); justify-self: start; max-width: 100%; }
 .hapgrup.sagda { justify-self: end; grid-column: 3; }
-.logo { display: flex; align-items: center; gap: 7px; padding: 0 10px 0 9px; font-weight: 750; font-size: 16px; letter-spacing: -0.02em; color: var(--blue); white-space: nowrap; } .logo svg { width: 22px; }
+.logo { display: flex; align-items: center; gap: 7px; padding: 0 10px 0 9px; font-weight: 750; font-size: 16px; letter-spacing: -0.02em; color: var(--blue); white-space: nowrap; } .logo svg { width: 22px; } a.logo { text-decoration: none; }
 .proje { border: 1px solid transparent; border-radius: 9px; padding: 6px 8px; height: 34px; width: 190px; min-width: 60px; flex: 1; background: none; font-weight: 550; text-overflow: ellipsis; } .proje:hover, .proje:focus { background: var(--bench); }
 .gecis { padding: 4px; gap: 2px; } .gecis button { border: 0; border-radius: 10px; height: 38px; min-width: 66px; font-weight: 600; color: var(--soft); } .gecis button[aria-pressed='true'] { background: var(--ink); color: #fff; }
 .arac { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 36px; height: 36px; min-height: 0; padding: 0 8px; border: 0; background: none; } .arac:hover:not(:disabled) { background: var(--bench); } .arac[aria-pressed='true'] { background: var(--wash); color: var(--blue); } .arac span { font-weight: 600; font-size: 13px; }
 .arac.tehlike { color: var(--err); } .kare { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; }
 .sagda .birincil { height: 36px; padding: 0 16px; margin-left: 4px; border-radius: 10px; }
 .menu { position: relative; } .menu summary { list-style: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; cursor: pointer; } .menu summary:hover { background: var(--bench); } .menu summary::-webkit-details-marker { display: none; }
-.menu > div { position: absolute; z-index: 30; top: calc(100% + 12px); right: -4px; width: 256px; padding: 6px; background: var(--paper); border-radius: var(--r); box-shadow: var(--lift); } .menu > div button { display: block; width: 100%; text-align: left; border-color: transparent; } .menu > div button:hover { background: var(--bench); } .menu hr { border: 0; border-top: 1px solid var(--rule); margin: 6px 0; }
+.menu > div { position: absolute; z-index: 30; top: calc(100% + 12px); right: -4px; width: 256px; padding: 6px; background: var(--paper); border-radius: var(--r); box-shadow: var(--lift); } .menu > div button { display: block; width: 100%; text-align: left; border-color: transparent; } .menu > div button:hover { background: var(--bench); } .menu > div a { display: block; padding: 7px 12px; border-radius: 9px; color: inherit; text-decoration: none; } .menu > div a:hover { background: var(--bench); } .menu hr { border: 0; border-top: 1px solid var(--rule); margin: 6px 0; }
 
 .tasarim { position: absolute; inset: 0; background: #e6e8ec; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .tuval { position: absolute; inset: 0; touch-action: none; outline: 0; } .tuval canvas { display: block; } .plan2 { background: #eceef1; cursor: grab; } .plan2:active { cursor: grabbing; } .plan2.cizim { cursor: crosshair; }

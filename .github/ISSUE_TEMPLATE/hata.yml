@@ -1,0 +1,17 @@
+name: Hata bildir
+description: Beklediğin gibi çalışmayan bir şey
+labels: [hata]
+body:
+  - type: markdown
+    attributes:
+      value: Burada yazdıkların herkese açıktır. Adres, telefon gibi kişisel bilgi ekleme.
+  - type: textarea
+    id: ne
+    attributes: { label: Ne oldu?, description: Ne yaptın, ne bekliyordun, ne gördün? Ekran görüntüsü ekleyebilirsin. }
+    validations: { required: true }
+  - type: textarea
+    id: proje
+    attributes: { label: Proje, description: 'Paylaşmak istersen: Projelerim sayfasında projenin menüsünden "Paylaşım bağlantısını kopyala".' }
+  - type: input
+    id: tarayici
+    attributes: { label: Tarayıcı ve cihaz, placeholder: Örnek - Chrome, Windows }

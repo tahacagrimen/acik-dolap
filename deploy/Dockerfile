@@ -11,7 +11,10 @@ RUN npm ci --no-audit --no-fund
 COPY tsconfig.json ./
 COPY packages packages
 COPY apps apps
-RUN npm run build
+# SITE_URL: sitenin dış adresi (paylaşım resmi ve asıl adres için). SITE_PATH: sitenin sunulduğu yol.
+ARG SITE_URL=""
+ARG SITE_PATH=/
+RUN SITE_URL="$SITE_URL" SITE_PATH="$SITE_PATH" npm run build
 
 FROM nginxinc/nginx-unprivileged:stable-alpine
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf

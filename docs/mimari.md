@@ -18,6 +18,25 @@ Açık Dolap tek bir statik sitedir. Tasarım, hesap ve dosya üretimi kullanıc
       └────────┘ └─────────┘      └───────────────┘ penceresinde
 ```
 
+## Sayfalar ve adresler
+
+| Adres | İçerik | Kaynak |
+| --- | --- | --- |
+| `/` | Tanıtım, canlı 3D mutfak | `site/ana.tsx`, `src/site/` |
+| `/projeler/` | Proje listesi, yeni mutfak, hazır mutfaklar, çöp kutusu, yedek | `src/projeler.tsx`, `src/ui/Projects.tsx` |
+| `/planla/` | Planlayıcı ve Üretim ekranı | `src/main.tsx`, `src/App.tsx` |
+| `/katalog/`, `/rehber/`, `/sss/`, `/yenilikler/`, `/gizlilik/`, `404.html` | Metin sayfaları | `site/` |
+
+Klasörlerdeki `index.html` dosyaları yer tutucudur. `site/eklenti.ts` derlemede her sayfayı React ile HTML'e çevirir; metin sayfaları JavaScript beklemeden açılır. Katalogdaki çizimler, SSS'deki ölçüler ve tanıtımdaki sayılar motordan okunur, elle yazılmaz. `test/sayfalar.test.ts` bütün iç bağlantıların var olan sayfaya ve bölüme gittiğini denetler.
+
+`#` sonrası (`src/route.ts`):
+
+- `/#k=…` etiketteki kurulum, `/#p=…` paylaşılan tasarım. İkisi de **sitenin kök adresiyle** dağıtılır; kök sayfa `yonlendir.js` ile planlayıcıya aktarır. Bu iki biçim değişmez, basılmış etiket hep çalışır.
+- `/planla/#proje=<kimlik>` ve `…/uretim` kayıtlı proje. Üretim'e geçiş tarayıcı geçmişine yazılır, geri tuşu tasarıma döner. Proje yoksa `/projeler/#yok` açılır; planlayıcı bu denetimden sonra yüklenir, çünkü deposu adresi son projeye çevirir.
+- `/projeler/#yeni`, `#hazir`, `#hazir=<ad>,<kapak>,<renk>` başlangıç penceresi ve hazır mutfaklar.
+
+Proje kartlarının resmi `scene/Shot.tsx` ile ekran dışında çekilir ve IndexedDB'de saklanır; proje değişince yenilenir.
+
 ## Veri akışı
 
 1. `Project` tek doğruluk kaynağıdır: oda, dolapların yeri ve `CabinetSpec`, renk ve kulp seçimi. Küçük bir JSON'dur; tarayıcıda, dosyada ya da paylaşım bağlantısında taşınır. Fiyatlar bağlantıya konmaz.
@@ -88,14 +107,18 @@ Birlikte seçilen dolapların kuralları `planner/group.ts` içindedir. `team`, 
 
 | Anahtar | İçerik |
 | --- | --- |
-| `acik-dolap:projeler` | Proje listesi: ad, tarih, dolap sayısı |
+| `acik-dolap:projeler` | Proje listesi: ad, tarih, parça sayısı; silindiyse silinme anı |
 | `acik-dolap:p:<kimlik>` | Projenin kendisi |
 | `acik-dolap:acik` | Son açık proje |
 | `acik-dolap:gorunum` | Son açık görünüm ve bölüm |
 | `acik-dolap:cnc` | Levha ve takım ayarı, frezelerin ölçülen çapı (değiştirildiyse) |
 | `acik-dolap:artan` | Elde kalan levha parçaları |
+| `acik-dolap:yedek` | Son yedeğin tarihi |
+| IndexedDB `acik-dolap` | Proje kartlarının resimleri; silinirse yeniden çekilir |
 
-`vite.config.ts` içindeki küçük eklenti derleme sonunda `sw.js` yazar. Bütün dosyalar ilk açılışta saklanır; sayfa önce ağdan istendiği için yeni sürüm bir yenilemeyle gelir.
+Silinen proje listede işaretlenir, 30 gün sonra açılışta temizlenir (`library.ts`, `tidy`). Listeden düşmüş ama verisi duran proje de orada geri konur.
+
+`vite.config.ts` içindeki küçük eklenti derleme sonunda `sw.js` yazar. Dosyalar ilk açılışta saklanır (tanıtımın büyük ekran görüntüleri dışında). Sayfa her açılışta, tarayıcının kendi önbelleği atlanarak sunucudan istenir; yeni sürüm ilk açılışta gelir. İnternet yoksa saklanan sayfa açılır.
 
 ## DXF katmanları
 
@@ -146,6 +169,9 @@ Kalın (salgılı) takım tek kanalı daraltamaz, orada kanal takım kadar geni�
 | Rastgele kapak modeli, tesisat ve kolon payıyla kurulan dolaplar çakışmıyor; tesisat hiçbir parçaya girmiyor | `packages/geometry/test` |
 | Açıklık tesisatla birlikte yer değiştiriyor; kolonun önünde ön yüz ve tezgâh yerinde kalıyor | `packages/planner/test/uydurma.test.ts` |
 | Tezgâh arası 24 farklı yerleşimde hiçbir dolaba, kapıya ve pencereye girmiyor | `tezgaharasi.test.ts` |
+| Silme, geri alma, kopya, yedek ve dolu depoda proje kaybolmuyor; paylaşım bağlantısı aynı tasarımı açıyor | `apps/web/test/kitaplik.test.ts` |
+| Sitedeki bütün iç bağlantılar, başlıklar ve resimler yerinde | `apps/web/test/sayfalar.test.ts` |
+| Altı hazır mutfak hatasız ve üretilebilir | `packages/planner/test/hazir.test.ts` |
 | DXF'ler bağımsız bir kütüphaneyle (ezdxf) hatasız açılıyor | CI |
 
 Bu denetimlerin hiçbiri gerçek kesimin yerini tutmaz.

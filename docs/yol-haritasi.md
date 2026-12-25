@@ -41,5 +41,7 @@
 ## Ortak kullanım
 
 - [x] Birden çok proje, internetsiz çalışma
+- [x] Projeler sayfası: resimli liste, hazır mutfaklar, çöp kutusu, yedek
+- [x] Tanıtım, katalog, rehber, sık sorulanlar ve gizlilik sayfaları
 - [ ] İsteğe bağlı hesap ve bulut kaydı (`apps/api`)
 - [ ] İngilizce arayüz

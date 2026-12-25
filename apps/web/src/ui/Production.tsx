@@ -4,16 +4,15 @@ import { CAM_PRESETS, DEFAULT_CAM, DIA, SINGLES, camOptions, readTrial, shopTota
 import { DEFAULT_SHEET, type SheetSize } from '@acik-dolap/nesting';
 import { PANELS, finish, labels, layoutPlans, planSvg, type Offcut } from '@acik-dolap/planner';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { download, slug } from '../files.ts';
 import { readJson, writeJson } from '../library.ts';
 import { site } from '../share.ts';
 import { useStore } from '../store.ts';
 import type { Reply, Request, Summary } from '../worker/export.worker.ts';
-import { PlanView } from './Dialogs.tsx';
 import { Num, Pick, Segment } from './fields.tsx';
 import { Icon } from './icons.tsx';
+import { PlanView } from './Modal.tsx';
 
-export const slug = (s: string) => s.toLocaleLowerCase('tr').replace(/[çğıöşü]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' })[c]!).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'mutfak';
-export function download(name: string, data: BlobPart, type: string) { const u = URL.createObjectURL(new Blob([data], { type })), a = document.createElement('a'); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 10_000); }
 const tr = (v: number) => v.toLocaleString('tr-TR', { maximumFractionDigits: 2 });
 function Rows({ t, cols }: { t: Table; cols: number[] }) { return <div className="tablo"><table><thead><tr>{cols.map((c) => <th key={c}>{t.rows[0]![c]}</th>)}</tr></thead><tbody>{t.rows.slice(1).map((r, i) => <tr key={i}>{cols.map((c) => <td key={c} className={typeof r[c] === 'number' ? 'sayi' : ''}>{typeof r[c] === 'number' ? String(r[c]).replace('.', ',') : r[c]}</td>)}</tr>)}</tbody></table></div>; }
 

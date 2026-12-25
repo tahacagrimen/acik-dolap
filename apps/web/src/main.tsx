@@ -1,13 +1,18 @@
 import '@fontsource-variable/schibsted-grotesk/wght.css';
 import { readGuide } from '@acik-dolap/exporters/kurulum';
+import { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './App.tsx';
+import { canStore, lastOpen, load } from './library.ts';
+import { offline } from './offline.ts';
+import { readRoute } from './route.ts';
 import { Boundary } from './ui/Boundary.tsx';
-import { GuidePage } from './ui/GuidePage.tsx';
 import './style.css';
-// #k= etiketten okutulan dolabın kurulumu, #p= paylaşılan tasarım
-createRoot(document.getElementById('kok')!).render(<Boundary>{location.hash.startsWith('#k=') ? <GuidePage card={readGuide(location.hash)} /> : <App />}</Boundary>);
+// Uygulama adres denetlendikten sonra yüklenir: deposu yüklenirken adres çubuğunu son projeye çevirir, olmayan projenin adresi kaybolurdu. Etiket okutan telefon da yalnız kurulum ekranını indirir.
+const App = lazy(() => import('./App.tsx').then((m) => ({ default: m.App }))), GuidePage = lazy(() => import('./ui/GuidePage.tsx').then((m) => ({ default: m.GuidePage })));
+/** Açılacak proje yoksa proje listesine gidilir. Tarayıcı kaydetmeye izin vermiyorsa planlayıcı yine de açılır. */
+function away(): string | undefined { const at = readRoute(location.hash); if (at.kind === 'proje') return load(at.id) ? undefined : '../projeler/#yok'; return at.kind === 'son' && !lastOpen() && canStore() ? '../projeler/#yeni' : undefined; }
+// #k= etiketten okutulan dolabın kurulumu, #p= paylaşılan tasarım, #proje= kayıtlı proje
+const to = away(); if (to) location.replace(to); else createRoot(document.getElementById('kok')!).render(<Boundary><Suspense fallback={null}>{location.hash.startsWith('#k=') ? <GuidePage card={readGuide(location.hash)} /> : <App />}</Suspense></Boundary>);
 // açık sekmeye yeni bir bağlantı yapıştırılınca yalnız # değişir, sayfa kendiliğinden yenilenmez
-addEventListener('hashchange', () => { if (/^#[kp]=/.test(location.hash)) location.reload(); });
-// ilk açılıştan sonra internetsiz de çalışır; geliştirme sunucusunda kapalıdır
-if (import.meta.env.PROD && 'serviceWorker' in navigator) addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => undefined); });
+addEventListener('hashchange', () => { const at = readRoute(location.hash); if (at.kind === 'etiket' || at.kind === 'baglanti' || (at.kind === 'proje' && !load(at.id))) location.reload(); });
+offline();

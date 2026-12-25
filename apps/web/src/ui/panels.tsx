@@ -7,7 +7,7 @@ import { view } from '../view.ts';
 import { DoorPreview, ModelNote, Models } from './DoorArt.tsx';
 import { Elevation } from './Elevation.tsx';
 import { Num, Pick, Segment, Stepper } from './fields.tsx';
-import { Icon } from './icons.tsx';
+import { FormIcon, Icon } from './icons.tsx';
 
 const wallList = (r: Room) => walls(r).map((w) => [w, wallName(w)] as const);
 /** Odaya sürüklenen ya da tıklanınca ilk uygun yere konan kart */
@@ -15,7 +15,6 @@ function Card({ fresh, name, hint, children, small }: { fresh: Fresh; name: stri
   const add = useStore((s) => s.add); return <button className={`modul ${small ? 'kucuk' : ''}`} onDragStart={(e) => e.preventDefault()} onPointerDown={(e) => grab(e.nativeEvent, { fresh, label: name })} onClick={() => { if (!justDragged()) add(fresh); }}><span className="resim">{children}</span><b>{name}</b>{hint && <small>{hint}</small>}</button>;
 }
 const FORMS: [RoomForm, string][] = [['rect', 'Dikdörtgen'], ['L', 'L oda'], ['cut', 'Kesik köşe'], ['T', 'Girintili']];
-export const FormIcon = ({ f }: { f: RoomForm }) => { const p = roomForm(f, 4600, 3800); return <svg className="bicim" viewBox="-300 -300 5200 4400" aria-hidden="true"><path d={`M${p.map(([x, y]) => `${x} ${3800 - y}`).join('L')}Z`} /></svg>; };
 const Plan = ({ children }: { children: ReactNode }) => <svg className="simge" viewBox="0 0 64 44" aria-hidden="true">{children}</svg>;
 const DOOR_ICON: Record<Leaf, ReactNode> = { swing: <><path className="kalin" d="M2 38h12M50 38h12" /><path d="M14 38V4a34 34 0 0 1 34 34" className="yay" /><path d="M14 38V4" /></>, double: <><path className="kalin" d="M2 38h6M56 38h6" /><path d="M8 38V14a24 24 0 0 1 24 24M56 38V14a24 24 0 0 0-24 24" className="yay" /><path d="M8 38V14M56 38V14" /></>, slide: <><path className="kalin" d="M2 26h8M54 26h8" /><path d="M10 23h24M30 29h24" /></>, none: <><path className="kalin" d="M2 26h12M50 26h12" /><path className="yay" d="M14 26h36" /></> };
 const Win = ({ w }: { w: number }) => <Plan><path className="kalin" d={`M2 26h${30 - w}M${32 + w} 26h${30 - w}`} /><path d={`M${32 - w} 22h${2 * w}v8h${-2 * w}zM${32 - w} 26h${2 * w}`} /></Plan>;

@@ -1,12 +1,13 @@
-import { copyTeam, emptyProject, evenWidths, find, finishUp, firstFree, itemProblems, labels, moveTeam, newOpening, place, resize, rowOf, sampleProject, seat, settle, turn, turnTeam, uid, wallLength, walls, withCover, type Fresh, type Item, type Project, type Side, type Vec2 } from '@acik-dolap/planner';
+import { copyTeam, evenWidths, find, finishUp, firstFree, itemProblems, labels, moveTeam, newOpening, place, resize, rowOf, sampleProject, seat, settle, turn, turnTeam, uid, wallLength, walls, withCover, type Fresh, type Item, type Project, type Side, type Vec2 } from '@acik-dolap/planner';
 import type { CabinetSpec } from '@acik-dolap/engine';
 import { create } from 'zustand';
-import { dataKey, discard, entries, lastOpen, load, newId, readJson, store, writeJson } from './library.ts';
+import { dataKey, freshName, lastOpen, load, markOpen, newId, readJson, same, store, tidy, writeJson } from './library.ts';
+import { projectHash, readRoute } from './route.ts';
 import { fromHash } from './share.ts';
 
 export type Drawer = 'oda' | 'dolap' | 'cihaz' | 'stil';
 /** yeni: başlangıç sihirbazı, doldur: açık odaya otomatik yerleşim */
-export type Dialog = 'yeni' | 'doldur' | 'projeler' | 'yardim';
+export type Dialog = 'yeni' | 'doldur' | 'yardim';
 export type Mode = 'plan' | 'uc';
 interface State {
   id: string; project: Project; past: Project[]; future: Project[]; screen: 'tasarim' | 'uretim'; inspect: string | undefined; toast: string | undefined; dialog: Dialog | undefined;
@@ -57,17 +58,21 @@ interface State {
   complete: () => void;
   duplicate: () => void; remove: () => void;
   begin: (p: Project, id?: string) => void;
-  removeProject: (id: string) => void;
   say: (t: string) => void;
 }
-function initial(): { id: string; project: Project; toast?: string; dialog?: Dialog } {
-  const own = lastOpen(), fallback = own ?? { id: newId(), project: sampleProject() }, first: { dialog?: Dialog } = own ? {} : { dialog: 'yeni' };
-  if (location.hash.startsWith('#p=')) {
-    const bad = { ...fallback, ...first, toast: 'Bağlantı okunamadı. Bağlantının tamamını kopyaladığından emin ol.' };
-    try { const p = fromHash(location.hash); history.replaceState(null, '', location.pathname); if (!p) return bad; const id = newId(); store(id, p); return { id, project: p, toast: 'Bağlantıdaki tasarım ayrı bir proje olarak açıldı.' }; } catch { return bad; }
+interface Start { id: string; project: Project; screen?: 'uretim'; toast?: string; dialog?: Dialog; draw?: Vec2[] }
+function initial(): Start {
+  tidy(); const at = readRoute(location.hash), own = lastOpen(), fallback: Start = own ?? { id: newId(), project: sampleProject(), dialog: 'yeni' };
+  if (at.kind === 'proje') { const project = load(at.id); if (project) { markOpen(at.id); return { id: at.id, project, ...(at.screen === 'uretim' ? { screen: at.screen } : {}), ...(at.draw ? { draw: [] } : {}) }; } }
+  if (at.kind === 'baglanti') {
+    let p: Project | undefined; try { p = fromHash(location.hash); } catch { /* aşağıda söylenir */ } if (!p) return { ...fallback, toast: 'Bağlantı okunamadı. Bağlantının tamamını kopyaladığından emin ol.' };
+    const old = same(p); if (old) { markOpen(old); return { id: old, project: load(old)!, toast: 'Bu tasarım projelerinde zaten vardı, o açıldı.' }; }
+    const id = newId(), project = { ...p, name: freshName(p.name) }; store(id, project); return { id, project, toast: 'Bağlantıdaki tasarım ayrı bir proje olarak açıldı.' };
   }
-  return { ...fallback, ...first };
+  return fallback;
 }
+/** Adres çubuğu açık projeyi gösterir: yenileyince, yer imine ekleyince ya da geri tuşuyla aynı yere dönülür. Kaydedilemeyen projenin adresi yoktur. */
+function address(id: string, screen: State['screen'], push = false) { const h = projectHash(id, screen); if (location.hash !== h) history[push ? 'pushState' : 'replaceState'](push ? { ic: true } : null, '', h); }
 /** Seçili dolapların hepsi; ilki ayarları ve sürüklemeyi yönetir */
 export const picked = (s: Pick<State, 'sel' | 'also'>): string[] => (s.sel ? [s.sel, ...s.also] : []);
 /** Geri alınca artık var olmayanlar seçimden düşer */
@@ -75,11 +80,11 @@ const alive = (p: Project, s: Pick<State, 'sel' | 'also'>) => { const l = picked
 const start = initial(), VIEW = 'acik-dolap:gorunum', saved = readJson<{ mode: Mode; drawer: string; panel: boolean }>(VIEW, { mode: 'uc', drawer: innerWidth > 900 ? 'dolap' : '', panel: false });
 let timer: ReturnType<typeof setTimeout> | undefined;
 export const useStore = create<State>((set, get) => {
-  const save = (project: Project) => { const ok = store(get().id, project); if (ok === get().unsaved) set({ unsaved: !ok }); }, item = (id: string) => get().project.items.find((k) => k.id === id)!, rest = { live: undefined, bad: undefined, carry: undefined, draw: undefined };
+  const save = (project: Project) => { const ok = store(get().id, project); if (ok === get().unsaved) set({ unsaved: !ok }); if (ok) address(get().id, get().screen); }, item = (id: string) => get().project.items.find((k) => k.id === id)!, rest = { live: undefined, bad: undefined, carry: undefined, draw: undefined };
   const row = (i: Item) => get().project.items.filter((k) => k.wall === i.wall && Math.abs((k.off ?? 0) - (i.off ?? 0)) < 1 && (k.spec.mount === 'wall') === (i.spec.mount === 'wall')).sort((a, b) => a.x - b.x);
   return {
-    id: start.id, project: start.project, past: [], future: [], screen: 'tasarim', inspect: undefined, toast: start.toast, dialog: start.dialog, unsaved: false, sel: undefined, also: [], multi: false, ...rest,
-    mode: saved.mode === 'plan' ? 'plan' : 'uc', drawer: (['oda', 'dolap', 'cihaz', 'stil'] as Drawer[]).find((d) => d === saved.drawer), panel: saved.panel, open: false, uppers: true, evening: false,
+    id: start.id, project: start.project, past: [], future: [], screen: start.screen ?? 'tasarim', inspect: undefined, toast: start.toast, dialog: start.dialog, unsaved: !load(start.id) && !start.dialog, sel: undefined, also: [], multi: false, ...rest, draw: start.draw,
+    mode: start.draw || saved.mode === 'plan' ? 'plan' : 'uc', drawer: start.draw ? undefined : (['oda', 'dolap', 'cihaz', 'stil'] as Drawer[]).find((d) => d === saved.drawer), panel: saved.panel, open: false, uppers: true, evening: false,
     set: (s) => { set('sel' in s && !('also' in s) && s.sel !== get().sel ? { ...s, also: [] } : s); if ('mode' in s || 'drawer' in s || 'panel' in s) { const { mode, drawer, panel } = get(); writeJson(VIEW, { mode, drawer: drawer ?? '', panel }); } },
     pick: (key, add) => {
       const { project: p, sel } = get(), all = picked(get()), item = (k: string | undefined) => find(p, k)?.kind === 'item'; if (!add || !item(key) || (sel && !item(sel))) return set({ sel: key, also: [] });
@@ -138,11 +143,9 @@ export const useStore = create<State>((set, get) => {
       get().commit({ ...p, items: not(p.items), room: { ...p.room, openings: not(p.room.openings), columns: not(p.room.columns), utilities: not(p.room.utilities) } }); set({ sel: undefined, also: [], multi: false, inspect: undefined }); get().say(`${name} silindi. Geri al düğmesiyle dönebilirsin.`);
     },
     begin: (p, old) => {
-      // yeni projeye listedekilerle karışmayan bir ad
-      const id = old ?? newId(), names = new Set(entries().map((e) => e.name)), base = p.name.replace(/ \d+$/, ''); let name = p.name; for (let n = 2; !old && names.has(name); n++) name = `${base} ${n}`;
-      const project = { ...p, name }; set({ id, project, past: [], future: [], sel: undefined, also: [], multi: false, inspect: undefined, ...rest, screen: 'tasarim', dialog: undefined }); save(project);
+      const id = old ?? newId(), project = old ? p : { ...p, name: freshName(p.name) }; set({ id, project, past: [], future: [], sel: undefined, also: [], multi: false, inspect: undefined, ...rest, screen: 'tasarim', dialog: undefined });
+      if (old) { markOpen(old); address(old, 'tasarim'); } else save(project);
     },
-    removeProject: (id) => { discard(id); if (id !== get().id) return; const next = entries()[0], p = next && load(next.id); if (p) { get().begin(p, next.id); set({ dialog: 'projeler' }); } else { get().begin(emptyProject()); set({ dialog: 'yeni' }); } },
     say: (toast) => { clearTimeout(timer); set({ toast }); timer = setTimeout(() => set({ toast: undefined }), 5500); },
   };
 });
@@ -150,3 +153,9 @@ export const useStore = create<State>((set, get) => {
 export const useShown = () => useStore((s) => s.live ?? s.project);
 // aynı proje iki sekmede açıksa son yazılan her ikisinde de görünür; biri ötekinin üstüne eski hâlini yazmaz
 addEventListener('storage', (e) => { const s = useStore.getState(); if (e.key !== dataKey(s.id) || !e.newValue) return; const p = load(s.id); if (p) s.set({ project: p, past: [...s.past, s.project], future: [], sel: undefined, live: undefined }); });
+if (load(start.id)) address(start.id, start.screen ?? 'tasarim');
+// Üretim ekranı geçmişe yazılır: tarayıcının geri tuşu siteden çıkmaz, tasarıma döner
+useStore.subscribe((s, old) => { if (s.screen === old.screen || s.id !== old.id || !load(s.id)) return; if (s.screen === 'tasarim' && (history.state as { ic?: boolean } | null)?.ic && readRoute(location.hash).kind === 'proje') history.back(); else address(s.id, s.screen, s.screen === 'uretim'); });
+addEventListener('popstate', () => { const at = readRoute(location.hash), s = useStore.getState(); if (at.kind !== 'proje') return; if (at.id !== s.id) { const p = load(at.id); if (!p) return; s.begin(p, at.id); address(at.id, at.screen); } if (at.screen !== useStore.getState().screen) useStore.setState({ screen: at.screen, sel: undefined, also: [] }); });
+// kaydedilemeyen tasarım sekmeyle birlikte kaybolur; tarayıcı çıkmadan sorar
+addEventListener('beforeunload', (e) => { if (useStore.getState().unsaved) e.preventDefault(); });

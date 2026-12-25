@@ -1,0 +1,18 @@
+name: Kesim sonucu
+description: Deneme köşesini ya da bir dolabı kestin
+labels: [kesim]
+body:
+  - type: markdown
+    attributes:
+      value: Tasarım henüz gerçek makinede denenmedi, sonucun çok işe yarar. Burada yazdıkların herkese açıktır.
+  - type: input
+    id: levha
+    attributes: { label: Levha, description: Cinsi ve kumpasla ölçtüğün kalınlık, placeholder: Örnek - MDF lam, 18.2 mm }
+    validations: { required: true }
+  - type: input
+    id: makine
+    attributes: { label: Makine ve frezeler, placeholder: 'Örnek - GRBL router, Ø6 ve Ø10' }
+  - type: textarea
+    id: sonuc
+    attributes: { label: Sonuç, description: 'Panel yuvaya nasıl oturdu, vida kanala yattı mı, köşe dik mi? Fotoğraf ekleyebilirsin.' }
+    validations: { required: true }
